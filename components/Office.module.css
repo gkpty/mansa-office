@@ -1,0 +1,455 @@
+/* The room is drawn on a 1600 x 900 canvas. --u is one canvas unit in pixels,
+   so everything placed in the scene scales with the height of the window. */
+
+.office {
+  position: relative;
+  height: calc(100dvh - var(--nav-h));
+  min-height: 620px;
+  overflow: hidden;
+  background: var(--wall);
+}
+
+.stage {
+  --h: max(100dvh - var(--nav-h), 620px);
+  --u: calc(var(--h) / 900);
+  height: var(--h);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  /* White plaster wall and polished concrete floor, with a soft shadow where
+     they meet. Painted here so they carry on past the edges of the drawing. */
+  background:
+    linear-gradient(
+      to bottom,
+      transparent 0 60%,
+      rgba(62, 44, 37, 0.16) 60%,
+      rgba(62, 44, 37, 0) 66%,
+      transparent 66%
+    ),
+    linear-gradient(
+      to bottom,
+      var(--wall) 0 58%,
+      #e2dace 58% 59.7%,
+      #a69e92 59.7% 60%,
+      var(--concrete) 60% 100%
+    );
+  transition: margin-right 0.28s ease;
+}
+
+.stage::-webkit-scrollbar {
+  display: none;
+}
+
+.scene {
+  position: relative;
+  width: calc(var(--u) * 1600);
+  height: 100%;
+  margin-inline: auto;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Lettering on the wall */
+
+.sign {
+  position: absolute;
+  left: calc(var(--u) * 70);
+  top: calc(var(--u) * 66);
+  width: calc(var(--u) * 380);
+}
+
+.signTitle {
+  font-size: calc(var(--u) * 52);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+}
+
+.signHint {
+  margin-top: calc(var(--u) * 14);
+  font-size: clamp(12.5px, calc(var(--u) * 17), 18px);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.forTouch {
+  display: none;
+}
+
+/* An agent at their desk */
+
+.station {
+  position: absolute;
+  left: calc(var(--u) * (var(--x) - 85 * var(--s)));
+  top: calc(var(--u) * (var(--y) - 232 * var(--s)));
+  width: calc(var(--u) * 280 * var(--s));
+  height: calc(var(--u) * 250 * var(--s));
+  border: 0;
+  background: none;
+  outline: none;
+  z-index: 2;
+  transform-origin: 30% 92%;
+  animation: arrive 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  animation-delay: calc(var(--order) * 60ms + 120ms);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.station[data-row="front"] {
+  z-index: 3;
+}
+
+.station:hover,
+.station:focus-visible {
+  z-index: 20;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 16)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stationArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stationArt [data-part="body"] {
+  transition: transform 0.18s ease;
+}
+
+.station:hover [data-part="body"],
+.station:focus-visible [data-part="body"],
+.station[data-selected] [data-part="body"] {
+  transform: translateY(-5px);
+}
+
+.stationArt [data-part="arm"] {
+  transform-box: fill-box;
+  transform-origin: 0 0;
+}
+
+.station:hover [data-part="arm"],
+.station:focus-visible [data-part="arm"] {
+  animation: wave 0.8s ease-in-out infinite;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(-112deg);
+  }
+  50% {
+    transform: rotate(-146deg);
+  }
+}
+
+.stationArt [data-part="eyes"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.2s infinite;
+  animation-delay: calc(var(--order) * -0.63s);
+}
+
+@keyframes blink {
+  0%,
+  45%,
+  49%,
+  100% {
+    transform: scaleY(1);
+  }
+  47% {
+    transform: scaleY(0.08);
+  }
+}
+
+.spotlight {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.station[data-selected] .spotlight {
+  opacity: 0.95;
+}
+
+/* Name plate under the agent */
+
+.plate {
+  position: absolute;
+  left: calc(var(--u) * 85 * var(--s));
+  top: calc(var(--u) * 238 * var(--s));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.22em 0.85em 0.3em;
+  border: 2px solid var(--espresso);
+  border-radius: 12px;
+  background: var(--ivory);
+  white-space: nowrap;
+  line-height: 1.12;
+  transition: background-color 0.15s ease;
+}
+
+.plateName {
+  font-size: clamp(11px, calc(var(--u) * 17), 19px);
+  font-weight: 700;
+}
+
+.plateRole {
+  font-size: clamp(9.5px, calc(var(--u) * 13), 14.5px);
+  font-weight: 500;
+}
+
+.station:hover .plate,
+.station[data-selected] .plate {
+  background: var(--sunshine);
+}
+
+.station:focus-visible .plate {
+  outline: 3px solid var(--espresso);
+  outline-offset: 3px;
+}
+
+/* Hover card: who the agent is and what they do */
+
+.bubble {
+  position: absolute;
+  left: calc(var(--u) * 85 * var(--s));
+  bottom: calc(100% - var(--u) * 6 * var(--s));
+  width: clamp(250px, calc(var(--u) * 320), 350px);
+  padding: 16px 18px 13px;
+  border: 2px solid var(--espresso);
+  border-radius: 18px;
+  background: var(--ivory);
+  box-shadow: 5px 6px 0 rgba(62, 44, 37, 0.2);
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(calc(var(--tail) * -100%), 8px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0.16s;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail) * 100% - 9px);
+  bottom: -10.5px;
+  width: 17px;
+  height: 17px;
+  border-right: 2px solid var(--espresso);
+  border-bottom: 2px solid var(--espresso);
+  background: var(--ivory);
+  transform: rotate(45deg);
+}
+
+.station:hover .bubble,
+.station:focus-visible .bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(calc(var(--tail) * -100%), 0);
+}
+
+/* Once the panel is open it says the same thing, so the card steps aside. */
+.station[data-selected] .bubble {
+  display: none;
+}
+
+.bubbleName {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+.bubbleRole {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--deep-teal);
+}
+
+.bubbleIntro {
+  display: block;
+  margin-top: 6px;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.32;
+}
+
+.bubbleList {
+  display: block;
+  margin-top: 10px;
+}
+
+.bubbleItem {
+  position: relative;
+  display: block;
+  padding-left: 16px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--espresso);
+}
+
+.bubbleItem + .bubbleItem {
+  margin-top: 4px;
+}
+
+.bubbleItem::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 0.42em;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--banana);
+  border: 1.5px solid var(--espresso);
+}
+
+.bubbleHint {
+  display: block;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1.5px solid rgba(62, 44, 37, 0.25);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--espresso-soft);
+}
+
+/* Quick list of agents, for screens narrower than the room */
+
+.roster {
+  display: none;
+}
+
+@media (min-width: 861px) {
+  .office[data-panel-open] .stage {
+    margin-right: var(--panel-width);
+  }
+}
+
+@media (max-width: 860px) {
+  .office {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .stage {
+    --h: clamp(300px, 52dvh, 460px);
+    flex: none;
+  }
+
+  .plateRole {
+    display: none;
+  }
+
+  .plate {
+    padding: 0.2em 0.7em 0.26em;
+    border-radius: 10px;
+  }
+
+  .roster {
+    flex: 1;
+    min-height: 0;
+    display: block;
+    overflow-y: auto;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 2px solid var(--espresso);
+    background: var(--ivory);
+  }
+
+  .rosterRow {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    padding: 10px 16px 11px;
+    border: 0;
+    border-bottom: 1.5px solid rgba(62, 44, 37, 0.18);
+    background: none;
+    text-align: left;
+  }
+
+  .rosterRow[data-selected] {
+    background: var(--sunshine);
+  }
+
+  .rosterRow:focus-visible {
+    outline: 3px solid var(--deep-teal);
+    outline-offset: -3px;
+  }
+
+  .rosterFace {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border: 2px solid var(--espresso);
+    border-radius: 50%;
+    background: var(--wall);
+    overflow: hidden;
+  }
+
+  .rosterFace svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .rosterText {
+    min-width: 0;
+  }
+
+  .rosterName {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .rosterRole {
+    margin-left: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--deep-teal);
+  }
+
+  .rosterIntro {
+    display: block;
+    margin-top: 1px;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--espresso-soft);
+  }
+}
+
+@media (hover: none) {
+  .bubble {
+    display: none;
+  }
+
+  .forPointer {
+    display: none;
+  }
+
+  .forTouch {
+    display: inline;
+  }
+}

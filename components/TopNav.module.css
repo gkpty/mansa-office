@@ -1,0 +1,269 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: var(--nav-h);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 20px;
+  border-bottom: 2px solid var(--espresso);
+  background: var(--paper);
+  color: var(--espresso);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--espresso);
+  color: var(--ivory);
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.brandText {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.brandSub {
+  font-weight: 500;
+  color: var(--espresso-soft);
+}
+
+.sections {
+  display: flex;
+  gap: 4px;
+}
+
+.section {
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--espresso-soft);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.section:hover {
+  background: var(--ivory);
+  color: var(--espresso);
+}
+
+.section[aria-current="page"] {
+  background: var(--espresso);
+  color: var(--ivory);
+}
+
+.end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.docs {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: 2px solid var(--espresso);
+  border-radius: 999px;
+  color: var(--espresso);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.docs:hover {
+  background: var(--ivory);
+}
+
+.docs[aria-current="page"] {
+  background: var(--sunshine);
+}
+
+.section:focus-visible,
+.docs:focus-visible,
+.brand:focus-visible,
+.avatarButton:focus-visible,
+.menuItem:focus-visible {
+  outline: 3px solid var(--deep-teal);
+  outline-offset: 2px;
+}
+
+/* Profile */
+
+.profile {
+  position: relative;
+}
+
+.avatarButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+}
+
+.avatarButton:hover,
+.avatarButton[aria-expanded="true"] {
+  background: var(--ivory);
+}
+
+.avatar,
+.avatarLarge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--deep-teal);
+  color: var(--ivory);
+  font-weight: 700;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.avatarLarge {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+
+.avatarName {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.caret {
+  transition: transform 0.15s ease;
+}
+
+.avatarButton[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 280px;
+  border: 2px solid var(--espresso);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 rgba(62, 44, 37, 0.15);
+  overflow: hidden;
+  animation: drop 0.14s ease-out both;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.who {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  background: var(--ivory);
+}
+
+.whoName,
+.whoRole,
+.whoEmail {
+  display: block;
+}
+
+.whoName {
+  font-weight: 700;
+}
+
+.whoRole,
+.whoEmail {
+  font-size: 13px;
+  color: var(--espresso-soft);
+}
+
+.menuGroup {
+  padding: 6px;
+  border-top: 1px solid var(--greige);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--espresso);
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--ivory);
+}
+
+.menuItem:disabled {
+  cursor: default;
+  color: var(--espresso-soft);
+}
+
+.soon {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--greige);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--espresso);
+}
+
+@media (max-width: 720px) {
+  .bar {
+    gap: 12px;
+    padding: 0 12px;
+  }
+
+  .brandText,
+  .avatarName {
+    display: none;
+  }
+
+  .section {
+    padding: 8px 11px;
+  }
+
+  .docs {
+    padding: 0 11px;
+  }
+}
