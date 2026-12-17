@@ -1,0 +1,380 @@
+{
+  "header": {
+    "document_kind": "container_loading",
+    "supplier_name": "PMA INDUSTRIER VIETNAM CO.,LTD",
+    "order_reference": null,
+    "order_date": "2026-08-11",
+    "currency": null,
+    "subtotal": null,
+    "total": null,
+    "deposit_percent": null,
+    "deposit_amount": null,
+    "balance_amount": null,
+    "incoterm": null,
+    "delivery": null
+  },
+  "column_mappings": [
+    "NO → unmapped (line number)",
+    "PHOTO → photo",
+    "ITEM CODE → vendor_code",
+    "ITEM NAME → name",
+    "DESCRIPTION → description",
+    "PRODUCT SIZE (MM) → size",
+    "Qty / Pcs → quantity",
+    "Qty / Carton → cartons",
+    "CARTON SIZE (mm) (three columns: L, W, H) → carton_size",
+    "N.W → net_weight_kg",
+    "N.W /all → unmapped (net weight for whole line)",
+    "G.W (kg) → gross_weight_kg",
+    "G.W /all → unmapped (gross weight for whole line)",
+    "CBM → carton_cbm",
+    "NOTE → note"
+  ],
+  "lines": [
+    {
+      "source_row": 6,
+      "sku": null,
+      "vendor_code": "PMA420171 F1",
+      "name": "Jogel Dining Chair",
+      "description": "Natural Oak/ customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "558x530x757",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "628x600x827",
+          "cbm": 3.74,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 7,
+      "sku": null,
+      "vendor_code": "PMA420105",
+      "name": "Heritage Dining chair",
+      "description": "RAL 8004/ Natural paper cord",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "481x477x820",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 6,
+          "size": "600x550x955",
+          "cbm": 1.89,
+          "gross_weight_kg": 34.0
+        }
+      ]
+    },
+    {
+      "source_row": 8,
+      "sku": null,
+      "vendor_code": "PMA432044",
+      "name": "Heritage Counter Stool",
+      "description": "Natural Oak/  Natural paper rope",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "489x488x940",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "550x550x1010",
+          "cbm": 3.67,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 9,
+      "sku": null,
+      "vendor_code": null,
+      "name": "Anna Counter stool",
+      "description": "Walnut/  customer will send fabric (All wood  without the metal fitting)",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "529x516x920",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "600x620x995",
+          "cbm": 4.44,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 10,
+      "sku": null,
+      "vendor_code": "PMA532220 F4",
+      "name": "Flow Bedside with marble",
+      "description": "Walnut/ Rosa Light Marble",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "450x400x502",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "518x488x595",
+          "cbm": 1.8,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 11,
+      "sku": null,
+      "vendor_code": "PMA532122",
+      "name": "Ciso Bedside with marble",
+      "description": "Natural Oak/ Diana Royal Marble",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "450x400x502",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "518x488x595",
+          "cbm": 1.8,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 12,
+      "sku": null,
+      "vendor_code": "PMA532206",
+      "name": "Solana Nightstand",
+      "description": "Natural Oak",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "585x430x500",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "655x500x570",
+          "cbm": 2.24,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 13,
+      "sku": null,
+      "vendor_code": "PMA420125",
+      "name": "Shibuya Stainless lounge chair",
+      "description": "Brushed stainless steel/ customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "738x903x800",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "795x955x855",
+          "cbm": 7.79,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 14,
+      "sku": null,
+      "vendor_code": null,
+      "name": "Caver stool",
+      "description": "Natural Oak/  customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "670x510x350",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "740x580x415",
+          "cbm": 2.14,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 15,
+      "sku": null,
+      "vendor_code": null,
+      "name": "Caver Lounge chair",
+      "description": "Natural Oak/  customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "868x868x750",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "935x935x825",
+          "cbm": 8.65,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 16,
+      "sku": null,
+      "vendor_code": "PMA420050",
+      "name": "Cabo lounge chair",
+      "description": "Walnut/ customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "745x850x745",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "820x925x820",
+          "cbm": 7.46,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 17,
+      "sku": null,
+      "vendor_code": "PMA510070 F1",
+      "name": "Curvy side table",
+      "description": "RAL 5021",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "410x410x478",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "470x470x538",
+          "cbm": 1.43,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 18,
+      "sku": null,
+      "vendor_code": null,
+      "name": "Ciso King Upholstery Bedframe ( mattress 1930x2030",
+      "description": "Natural Walnut/ customer will send fabric",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "2220x2240x890",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "2295x995x205",
+          "cbm": 5.62,
+          "gross_weight_kg": null
+        },
+        {
+          "box_count": 12,
+          "size": "2115x395x200",
+          "cbm": 2.01,
+          "gross_weight_kg": null
+        },
+        {
+          "box_count": 12,
+          "size": "2095x365x170",
+          "cbm": 1.56,
+          "gross_weight_kg": null
+        }
+      ]
+    },
+    {
+      "source_row": 21,
+      "sku": null,
+      "vendor_code": null,
+      "name": "Ciso Queen Bedframe ( mattress 1520x2030)",
+      "description": "Natural Oak",
+      "quantity": 12.0,
+      "unit_cost": null,
+      "list_unit_cost": null,
+      "line_total": null,
+      "barcode": null,
+      "size": "1800x2215x880",
+      "size_unit": "mm",
+      "cartons": [
+        {
+          "box_count": 12,
+          "size": "1885x995x205",
+          "cbm": 4.61,
+          "gross_weight_kg": null
+        },
+        {
+          "box_count": 12,
+          "size": "2115x395x200",
+          "cbm": 2.01,
+          "gross_weight_kg": null
+        },
+        {
+          "box_count": 12,
+          "size": "1685x365x170",
+          "cbm": 1.25,
+          "gross_weight_kg": null
+        }
+      ]
+    }
+  ],
+  "charges": [],
+  "notes": [
+    "Carton size is printed across three separate columns (L, W, H); joined here as LxWxH in mm.",
+    "Line numbering skips NO 4 (goes 3 to 5); check whether a product is missing.",
+    "Rows 14 and 15 (Caver stool, Caver Lounge chair) have values in NOTE (0.1783333333 and 0.7208333333), apparently CBM per piece; not mapped to a field.",
+    "Only Heritage Dining chair (row 7) has weights: G.W 34 kg and G.W /all 204; it ships 12 pcs in 6 cartons. All other lines have no N.W/G.W and G.W /all shows 0.",
+    "The CBM column appears to be the total for the whole row (all cartons), not per carton.",
+    "Bedframes (rows 18 and 21) are multibox: three carton sizes each, 12 of each box per line; 'Carton' column counts are copied as printed per row.",
+    "Item name in row 18 has an unclosed parenthesis '( mattress 1930x2030'; copied as printed.",
+    "Items with ITEM CODE N/A (Anna Counter stool, Caver stool, Caver Lounge chair, both Ciso bedframes) have no supplier code yet.",
+    "Printed totals: 168 pcs, 210 cartons, G.W /all 204, CBM 64.11 (skipped as totals).",
+    "Shipper is PMA INDUSTRIER VIETNAM CO.,LTD; notify: same as consignee; consignee left blank. No order reference or prices in file."
+  ]
+}

@@ -15,6 +15,7 @@ const SECTIONS = [
 export function TopNav() {
   const pathname = usePathname();
   const onDocs = pathname.startsWith("/docs");
+  const onRoadmap = pathname.startsWith("/roadmap");
 
   return (
     <header className={styles.bar}>
@@ -44,6 +45,18 @@ export function TopNav() {
       </nav>
 
       <div className={styles.end}>
+        <Link href="/roadmap" className={styles.docs} aria-current={onRoadmap ? "page" : undefined}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path
+              d="M4 5.5h1.5M4 10h1.5M4 14.5h1.5M8.5 5.5H16M8.5 10H16M8.5 14.5H13"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+          Roadmap
+        </Link>
         <Link href="/docs" className={styles.docs} aria-current={onDocs ? "page" : undefined}>
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
             <path

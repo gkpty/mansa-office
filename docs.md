@@ -171,16 +171,7 @@ The sketch covers six agents: logistics, sales, accounting, finance, projects an
 
 ## Build order
 
-Each step adds one agent on top of a foundation that is built once.
-
-1. **Foundation.** The office WhatsApp number, the agent service, the Odoo module (directory, log, approvals), and the first templates approved by Meta. Tested with Gabriel alone.
-2. **Accounting capture and checks.** Invoice photos into draft bills, orders without invoice, purchases without bill, the weekly report. It is the lowest-risk way to prove the capture pattern.
-3. **Logistics.** The delivery policy and express price calculator in Odoo, the day plan, step reminders, inspection photos, then the OTIF score. Measure OTIF for a month before paying the incentive on it.
-4. **Sales.** The CRM funnel kept current by the agent, coexistence on the sales number, follow-ups and conversion figures.
-5. **Projects.** The daily update loop, inspection reminders, the client progress report, costs by project tag.
-6. **Finance.** Projections from active quotations and the closing rate, and the cost review. It needs accounting and sales running first.
-7. **Website.** PostHog findings turned into GitHub issues.
-8. **Later.** Marketing, purchasing, the blog writer, and the office view that shows the agents as people.
+The build order lives in `ROADMAP.md`, at the root of this project, and on the Roadmap page of the office app. Work is planned there as numbered sprints, and a sprint can span several agents and the platform. Purchasing goes first: Pablo's purchase order upload is sprints 1 to 6, with the platform pieces each sprint needs.
 
 ## How to read this plan
 

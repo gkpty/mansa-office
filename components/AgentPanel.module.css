@@ -337,3 +337,25 @@
     }
   }
 }
+
+/* Agents with step-by-step conversations: the chat takes the room */
+
+.panel[data-mode="conversation"] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.about {
+  border-bottom: 2px solid var(--espresso);
+}
+
+.about summary {
+  padding: 10px 22px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.about .body {
+  max-height: 34dvh;
+  overflow-y: auto;
+}

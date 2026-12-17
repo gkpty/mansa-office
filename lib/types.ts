@@ -51,3 +51,64 @@ export interface SendMessageResponse {
 export interface ListAgentsResponse {
   agents: Agent[];
 }
+
+/* Conversations with an agent that works through a task step by step (Pablo). */
+
+/** One problem Pablo found in the purchasing sheet, with his proposed fix. */
+export interface SheetFix {
+  id: string;
+  rule: string;
+  sku: string;
+  /** The sheet row number. */
+  row: number;
+  column: string;
+  current: string;
+  /** null when Pablo sees a problem but cannot tell the right value. */
+  proposed: string | null;
+  reason: string;
+  question: boolean;
+}
+
+export interface PlanStep {
+  kind: "product" | "part" | "vendor_price" | "kit_bom" | "packaging";
+  sku: string;
+  status: "create" | "exists" | "question";
+  summary: string;
+  note: string;
+}
+
+export type ConversationCard =
+  | { type: "fixes"; open: boolean; items: SheetFix[]; accepted?: string[] }
+  | {
+      type: "odoo_plan";
+      open: boolean;
+      counts: Record<PlanStep["status"], number>;
+      questions: string[];
+      steps: PlanStep[];
+      run?: string;
+    };
+
+export interface ConversationMessage {
+  id: string;
+  from: "agent" | "you";
+  text: string;
+  sentAt: string;
+  card: ConversationCard | null;
+  /** Names of the files sent with the message. */
+  files: string[];
+}
+
+export interface Conversation {
+  id: string;
+  agent: string;
+  stage: string;
+  /** True while the agent works on the last message; poll until it is false. */
+  busy: boolean;
+  messages: ConversationMessage[];
+}
+
+/** POST /api/agents/[id]/conversations/[cid]/actions request body. */
+export interface ConversationAction {
+  type: "apply_fixes" | "continue" | "confirm_odoo";
+  accepted?: string[];
+}
