@@ -1,4 +1,4 @@
-"""Put products from the purchasing sheet into Odoo: products, vendor prices, kits, packagings.
+"""Put products from the purchasing sheet into Odoo: products, photos, vendor prices, kits, packagings.
 
 Two stages, as in ROADMAP.md ("Writing safely"):
 
@@ -14,12 +14,14 @@ leaves what it made; running it again finishes the rest.
 
 from __future__ import annotations
 
+import base64
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
+from ..google_drive import Photo
 from .catalog import CatalogProduct, KitPart
 
 
@@ -49,6 +51,7 @@ class Odoo(Protocol):
 
 class StepKind(StrEnum):
     PRODUCT = "product"
+    PHOTO = "photo"
     PART = "part"
     VENDOR_PRICE = "vendor_price"
     KIT_BOM = "kit_bom"
@@ -57,6 +60,7 @@ class StepKind(StrEnum):
 
 class Status(StrEnum):
     CREATE = "create"
+    UPDATE = "update"  # exists, made by Pablo, and differs from the sheet
     EXISTS = "exists"
     QUESTION = "question"
 
@@ -75,6 +79,9 @@ class Step:
     odoo_id: int | None = None
     # For kit BoMs: (part SKU, quantity) pairs. Resolved to ids when applied.
     components: list[tuple[str, int]] = field(default_factory=list)
+    # The record as Odoo has it now, when it exists; for update steps, what changes.
+    current: dict[str, Any] = field(default_factory=dict)
+    changes: dict[str, Any] = field(default_factory=dict)
 
     def line(self) -> str:
         tail = f": {self.note}" if self.note else ""
@@ -165,9 +172,74 @@ async def _templates_by_code(odoo: Odoo, codes: list[str]) -> dict[str, dict[str
     records = await odoo.search_read(
         "product.template",
         [["default_code", "in", codes]],
-        ["id", "default_code", "barcode", "name"],
+        ["id", "default_code", "barcode", "name", "categ_id", "standard_price", "volume"],
     )
     return {r["default_code"]: r for r in records if r.get("default_code")}
+
+
+PABLO_NOTE = "Created by Pablo"
+
+
+async def _made_by_pablo(odoo: Odoo, template_ids: list[int]) -> set[int]:
+    """Templates carrying Pablo's creation note: the only ones he changes."""
+    if not template_ids:
+        return set()
+    notes = await odoo.search_read(
+        "mail.message",
+        [
+            ["model", "=", "product.template"],
+            ["res_id", "in", template_ids],
+            ["body", "ilike", PABLO_NOTE],
+        ],
+        ["res_id"],
+    )
+    return {n["res_id"] for n in notes}
+
+
+# Fields Pablo keeps in step with the sheet on records he made.
+UPDATABLE = {
+    StepKind.PRODUCT: ("name", "barcode", "categ_id", "standard_price", "volume"),
+    StepKind.PART: ("name", "barcode", "categ_id", "standard_price"),
+    StepKind.VENDOR_PRICE: ("product_name", "price", "currency_id"),
+}
+
+
+def _same(a: Any, b: Any) -> bool:
+    if isinstance(a, list | tuple) or isinstance(b, list | tuple):
+        return m2o_id(a) == m2o_id(b)
+    if isinstance(a, float | int) and isinstance(b, float | int) and not isinstance(a, bool):
+        return abs(float(a) - float(b)) < 0.005
+    return (a or False) == (b or False)
+
+
+def _shown(value: Any) -> str:
+    if isinstance(value, list | tuple) and len(value) > 1:
+        return str(value[1])
+    if value is False or value is None:
+        return "(empty)"
+    return f"{value:.2f}" if isinstance(value, float) else str(value)
+
+
+def _plan_updates(steps: list[Step], pablos: set[int], tmpl_of: dict[str, int]) -> None:
+    """Turn existing records that differ from the sheet into update steps."""
+    for step in steps:
+        fields = UPDATABLE.get(step.kind)
+        if not fields or step.status != Status.EXISTS or not step.current:
+            continue
+        changes = {
+            f: step.values[f]
+            for f in fields
+            if f in step.values and f in step.current and not _same(step.current[f], step.values[f])
+        }
+        if not changes:
+            continue
+        said = "; ".join(
+            f"{f}: {_shown(step.current[f])} → {_shown(step.values[f])}" for f in changes
+        )
+        if tmpl_of.get(step.sku) in pablos:
+            step.status, step.changes, step.note = Status.UPDATE, changes, said
+        else:
+            step.note = f"differs from the sheet ({said}); not made by Pablo, so left as is"
 
 
 async def _variant_ids(odoo: Odoo, codes: list[str]) -> dict[str, int]:
@@ -187,13 +259,25 @@ async def plan_upload(
     vendor_name: str,
     currency: str = "USD",
     hold: dict[str, str] | None = None,
+    photos: Mapping[str, Photo | str | None] | None = None,
+    photos_unavailable: str = "",
 ) -> UploadPlan:
     """What uploading these sheet rows would do, read from Odoo and written nowhere.
 
     ``hold`` holds steps back with a reason: the key is a SKU (every step for
     it) or ``"<sku>:<kind>"`` for one step, such as ``"lchr-cabo-...:vendor_price"``.
+
+    ``photos`` gives each SKU's first photo from Drive, or why there is none. Without
+    it no photo steps are planned. A product that already has a photo keeps it.
+    ``photos_unavailable`` says why Drive could not be read: photo steps are held with it.
+
+    A record that exists but differs from the sheet becomes an ``update`` step
+    when Pablo made it (his note is on the product); records made by people are
+    left as they are, with the difference in the step's note.
     """
     hold = hold or {}
+    if photos is None and photos_unavailable:
+        photos = {}
     questions: list[str] = []
     steps: list[Step] = []
 
@@ -238,6 +322,17 @@ async def plan_upload(
             else []
         )
     }
+
+    with_image: set[int] = set()
+    if photos is not None and existing:
+        with_image = {
+            r["id"]
+            for r in await odoo.search_read(
+                "product.template",
+                [["id", "in", [r["id"] for r in existing.values()]], ["image_1920", "!=", False]],
+                ["id"],
+            )
+        }
 
     seen_barcodes: dict[str, str] = {}
 
@@ -304,9 +399,37 @@ async def plan_upload(
                 values,
                 note,
                 record["id"] if record else None,
+                current=record or {},
             )
         )
         blocked = product_status == Status.QUESTION
+
+        if photos is not None:
+            found = photos.get(p.sku)
+            photo = found if isinstance(found, Photo) else None
+            missing = found if isinstance(found, str) else ""
+            has_image = record is not None and record["id"] in with_image
+            photo_problems = (
+                [] if photo else [photos_unavailable or missing or "no photo found in Drive"]
+            )
+            if blocked:
+                photo_problems.append(f"waits for {p.sku}")
+            status, note = _status(
+                {"id": record["id"]} if has_image and record else None,
+                held(p.sku, StepKind.PHOTO),
+                photo_problems,
+            )
+            steps.append(
+                Step(
+                    StepKind.PHOTO,
+                    p.sku,
+                    status,
+                    f"{p.short_name or p.name}: " + (photo.name if photo else "photo"),
+                    {"photo": photo} if photo else {},
+                    note,
+                    record["id"] if has_image and record else None,
+                )
+            )
 
         # Kit parts: one product per box, not sold or bought on their own. The
         # kit's cost is split over the boxes so receipts value them sensibly.
@@ -340,6 +463,7 @@ async def plan_upload(
                     },
                     note,
                     part_record["id"] if part_record else None,
+                    current=part_record or {},
                 )
             )
 
@@ -380,7 +504,7 @@ async def plan_upload(
                         ["product_tmpl_id", "=", record["id"]],
                         ["product_code", "=", p.supplier_ref],
                     ],
-                    ["id"],
+                    ["id", "product_name", "price", "currency_id"],
                     limit=1,
                 )
                 line = lines[0] if lines else None
@@ -404,6 +528,7 @@ async def plan_upload(
                     },
                     note,
                     line["id"] if line else None,
+                    current=line or {},
                 )
             )
 
@@ -435,6 +560,8 @@ async def plan_upload(
                 )
             )
 
+    pablos = await _made_by_pablo(odoo, [r["id"] for r in existing.values()])
+    _plan_updates(steps, pablos, {code: r["id"] for code, r in existing.items()})
     return UploadPlan(vendor_id, currency_id, steps, questions)
 
 
@@ -450,17 +577,32 @@ def _status(
     return Status.CREATE, ""
 
 
-async def apply_plan(odoo: Odoo, plan: UploadPlan, *, run_id: str) -> list[Step]:
+async def apply_plan(
+    odoo: Odoo,
+    plan: UploadPlan,
+    *,
+    run_id: str,
+    photo_bytes: Callable[[Photo], Awaitable[bytes]] | None = None,
+) -> list[Step]:
     """Write the plan's ``create`` steps and return them with their new ids.
+
+    Photo steps need ``photo_bytes`` to download the photo; without it they are held.
 
     Every lookup is repeated just before its create, so a plan that is stale or
     applied twice creates nothing twice: a record found then is reported as existing.
     """
-    note = f"Created by Pablo (purchasing agent), run {run_id}."
+    note = f"{PABLO_NOTE} (purchasing agent), run {run_id}."
     done: list[Step] = []
-    todo = sorted(plan.by_status(Status.CREATE), key=lambda s: ORDER.index(s.kind))
+    todo = sorted(
+        plan.by_status(Status.CREATE) + plan.by_status(Status.UPDATE),
+        key=lambda s: ORDER.index(s.kind),
+    )
 
     for step in todo:
+        if step.status == Status.UPDATE:
+            await _apply_update(odoo, step, run_id)
+            done.append(step)
+            continue
         if step.kind in (StepKind.PRODUCT, StepKind.PART):
             found = await _templates_by_code(odoo, [step.sku])
             if step.sku in found:
@@ -478,6 +620,11 @@ async def apply_plan(odoo: Odoo, plan: UploadPlan, *, run_id: str) -> list[Step]
             done.append(step)
             continue
         tmpl_id = templates[step.sku]["id"]
+
+        if step.kind == StepKind.PHOTO:
+            await _apply_photo(odoo, step, tmpl_id, photo_bytes, note)
+            done.append(step)
+            continue
 
         if step.kind == StepKind.VENDOR_PRICE:
             domain = [
@@ -540,6 +687,52 @@ async def apply_plan(odoo: Odoo, plan: UploadPlan, *, run_id: str) -> list[Step]
             )
         done.append(step)
     return done
+
+
+async def _apply_update(odoo: Odoo, step: Step, run_id: str) -> None:
+    """Write the changed fields on a record Pablo made, and say so on the product."""
+    assert step.odoo_id is not None
+    model = "product.supplierinfo" if step.kind == StepKind.VENDOR_PRICE else "product.template"
+    await odoo.call(model, "write", ids=[step.odoo_id], vals=step.changes)
+    tmpl_id = step.odoo_id
+    if model == "product.supplierinfo":
+        tmpl_id = (await _templates_by_code(odoo, [step.sku]))[step.sku]["id"]
+    await _note(odoo, "product.template", tmpl_id, f"Updated by Pablo, run {run_id}: {step.note}.")
+
+
+async def _apply_photo(
+    odoo: Odoo,
+    step: Step,
+    tmpl_id: int,
+    photo_bytes: Callable[[Photo], Awaitable[bytes]] | None,
+    note: str,
+) -> None:
+    """Set the product's photo, unless it got one since the plan was made."""
+    has = await odoo.search_read(
+        "product.template", [["id", "=", tmpl_id], ["image_1920", "!=", False]], ["id"]
+    )
+    if has:
+        step.status, step.odoo_id = Status.EXISTS, tmpl_id
+        return
+    photo: Photo = step.values["photo"]
+    if photo_bytes is None:
+        step.status, step.note = Status.QUESTION, "no connection to Google Drive"
+        return
+    try:
+        data = await photo_bytes(photo)
+    except Exception as e:  # noqa: BLE001 - one photo must not stop the run
+        step.status, step.note = Status.QUESTION, f"could not download {photo.name}: {e}"
+        return
+    await odoo.call(
+        "product.template",
+        "write",
+        ids=[tmpl_id],
+        vals={"image_1920": base64.b64encode(data).decode("ascii")},
+    )
+    step.odoo_id = tmpl_id
+    await _note(
+        odoo, "product.template", tmpl_id, f"{note} Photo from {photo.folder}/{photo.name}."
+    )
 
 
 async def _pack_uoms(odoo: Odoo, units_id: int, n: float) -> list[int]:

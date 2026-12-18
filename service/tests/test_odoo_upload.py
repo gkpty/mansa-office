@@ -218,3 +218,152 @@ async def test_what_odoo_lacks_becomes_a_question(missing: str) -> None:
     }[missing]
     assert questions == expected
     assert bool(plan.questions) == (missing == "vendor")
+
+
+# Photos ------------------------------------------------------------------------------
+
+CHAIR = "dchr-heritage-oak-red-ppr-cord"
+
+
+def drive_photos(products: list[CatalogProduct], *, missing: set[str] = frozenset()) -> dict:  # type: ignore[type-arg,assignment]
+    from mansa_agents.google_drive import Photo
+
+    return {
+        p.sku: None
+        if p.sku in missing
+        else Photo(
+            f"file-{p.sku}", f"{p.sku} front.jpg", "image/jpeg", f"products/S4/{p.sku}/photos"
+        )
+        for p in products
+    }
+
+
+async def test_photos_are_planned_set_and_not_replaced() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    photos = drive_photos(products, missing={STOOL})
+    plan = await plan_upload(odoo, products, parts, vendor_name=VENDOR, hold=HOLD, photos=photos)
+
+    assert kinds(plan.steps, Status.CREATE)[StepKind.PHOTO] == 18
+    [no_photo] = [s for s in plan.by_status(Status.QUESTION) if s.kind == StepKind.PHOTO]
+    assert no_photo.sku == STOOL and "no photo found in Drive" in no_photo.note
+
+    downloaded: list[str] = []
+
+    async def fetch(photo) -> bytes:  # type: ignore[no-untyped-def]
+        downloaded.append(photo.file_id)
+        return b"jpeg bytes"
+
+    await apply_plan(odoo, plan, run_id="run-1", photo_bytes=fetch)
+    chair = next(r for r in odoo.records["product.template"] if r.get("default_code") == CHAIR)
+    assert chair["image_1920"] == "anBlZyBieXRlcw=="  # base64 of the bytes
+    assert len(downloaded) == 18
+
+    # Planned again, nothing is downloaded or replaced.
+    again = await plan_upload(odoo, products, parts, vendor_name=VENDOR, hold=HOLD, photos=photos)
+    assert StepKind.PHOTO not in kinds(again.steps, Status.CREATE)
+    assert kinds(again.steps, Status.EXISTS)[StepKind.PHOTO] == 18
+
+
+async def test_photos_fill_in_products_created_without_them() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    await apply_plan(
+        odoo, await plan_upload(odoo, products, parts, vendor_name=VENDOR), run_id="r1"
+    )
+    assert all("image_1920" not in r for r in odoo.records["product.template"])
+
+    plan = await plan_upload(
+        odoo, products, parts, vendor_name=VENDOR, photos=drive_photos(products)
+    )
+    assert kinds(plan.steps, Status.CREATE) == {StepKind.PHOTO: 19}
+
+    async def fetch(photo) -> bytes:  # type: ignore[no-untyped-def]
+        return b"x"
+
+    done = await apply_plan(odoo, plan, run_id="r2", photo_bytes=fetch)
+    assert [s.kind for s in done] == [StepKind.PHOTO] * 19
+    assert not [m for m, _ in odoo.creates if m == "product.template"][19 + 4 :]
+
+
+async def test_photo_download_failure_holds_that_photo_only() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    plan = await plan_upload(
+        odoo, products, parts, vendor_name=VENDOR, photos=drive_photos(products)
+    )
+
+    async def fetch(photo) -> bytes:  # type: ignore[no-untyped-def]
+        if CHAIR in photo.file_id:
+            raise RuntimeError("403")
+        return b"x"
+
+    done = await apply_plan(odoo, plan, run_id="r1", photo_bytes=fetch)
+    failed = [s for s in done if s.status == Status.QUESTION]
+    assert [(s.kind, s.sku) for s in failed] == [(StepKind.PHOTO, CHAIR)]
+    assert sum(1 for s in done if s.kind == StepKind.PHOTO and s.status == Status.CREATE) == 18
+
+
+# Updates -----------------------------------------------------------------------------
+
+
+async def test_pablo_updates_what_he_made_after_the_sheet_changes() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    await apply_plan(
+        odoo, await plan_upload(odoo, products, parts, vendor_name=VENDOR), run_id="r1"
+    )
+
+    fixed = [
+        replace(p, name="Heritage Dining Chair in Red Oak", factory_cost=110.0)
+        if p.sku == CHAIR
+        else p
+        for p in products
+    ]
+    plan = await plan_upload(odoo, fixed, parts, vendor_name=VENDOR)
+    updates = plan.by_status(Status.UPDATE)
+    assert {(s.kind, s.sku) for s in updates} == {
+        (StepKind.PRODUCT, CHAIR),
+        (StepKind.VENDOR_PRICE, CHAIR),
+    }
+    product = next(s for s in updates if s.kind == StepKind.PRODUCT)
+    assert set(product.changes) == {"name"}
+    assert "→ Heritage Dining Chair in Red Oak" in product.note
+    assert plan.by_status(Status.CREATE) == []
+
+    creates_before = len(odoo.creates)
+    await apply_plan(odoo, plan, run_id="r2")
+    assert len(odoo.creates) == creates_before
+    chair = next(r for r in odoo.records["product.template"] if r.get("default_code") == CHAIR)
+    assert chair["name"] == "Heritage Dining Chair in Red Oak"
+    line = next(
+        r for r in odoo.records["product.supplierinfo"] if r["product_tmpl_id"] == chair["id"]
+    )
+    assert line["price"] == 110.0
+    assert any("Updated by Pablo, run r2" in body for _, _, body in odoo.notes)
+
+    again = await plan_upload(odoo, fixed, parts, vendor_name=VENDOR)
+    assert again.by_status(Status.UPDATE) == []
+
+
+async def test_records_made_by_people_are_left_as_they_are() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    chair = next(p for p in products if p.sku == CHAIR)
+    odoo.add("product.template", default_code=CHAIR, name="Old name", barcode=chair.barcode)
+
+    plan = await plan_upload(odoo, products, parts, vendor_name=VENDOR)
+    step = next(s for s in plan.steps if s.kind == StepKind.PRODUCT and s.sku == CHAIR)
+    assert step.status == Status.EXISTS
+    assert "not made by Pablo" in step.note and "Old name →" in step.note
+
+
+async def test_photo_steps_are_held_when_drive_cannot_be_read() -> None:
+    odoo = staging()
+    products, parts = sheet()
+    plan = await plan_upload(
+        odoo, products, parts, vendor_name=VENDOR, photos_unavailable="Drive API is off"
+    )
+    photo_steps = [s for s in plan.steps if s.kind == StepKind.PHOTO]
+    assert len(photo_steps) == 19
+    assert all(s.status == Status.QUESTION and "Drive API is off" in s.note for s in photo_steps)

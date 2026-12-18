@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     google_service_account_file: str = ""
     purchasing_sheet_id: str = ""
+    # The asset pipeline's "products" folder: products/<supplier>/<sku>/photos/.
+    products_drive_folder_id: str = ""
 
     anthropic_api_key: SecretStr = SecretStr("")
     claude_model: str = "claude-opus-5-5"

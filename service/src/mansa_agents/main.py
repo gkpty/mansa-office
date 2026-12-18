@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from .api_models import ActionIn, ConversationOut, Health, RunOut
 from .db import Conversation, Run, RunState, create_tables, make_engine, make_sessions
+from .google_drive import DriveClient, ProductPhotos
 from .google_sheets import SheetsClient
 from .odoo.client import OdooClient
 from .odoo.lookups import OdooLookups
@@ -166,6 +167,12 @@ async def _tools(settings: Settings) -> AsyncIterator[order_chat.Tools]:
         if not settings.google_service_account_file or not settings.purchasing_sheet_id:
             raise RuntimeError("GOOGLE_SERVICE_ACCOUNT_FILE and PURCHASING_SHEET_ID must be set.")
         sheets = await stack.enter_async_context(SheetsClient(settings.google_service_account_file))
+        photos = None
+        if settings.products_drive_folder_id:
+            drive = await stack.enter_async_context(
+                DriveClient(settings.google_service_account_file)
+            )
+            photos = ProductPhotos(drive, settings.products_drive_folder_id)
         odoo: OdooClient | None = None
 
         async def open_odoo() -> OdooClient:
@@ -186,6 +193,7 @@ async def _tools(settings: Settings) -> AsyncIterator[order_chat.Tools]:
             sheet=PurchasingSheet(sheets, settings.purchasing_sheet_id),
             odoo=open_odoo,
             odoo_url=settings.odoo_url.rstrip("/"),
+            photos=photos,
         )
 
 
@@ -331,7 +339,7 @@ async def act(
     labels = {
         "apply_fixes": f"Apply {len(action.accepted)} fix(es)",
         "continue": "Continue",
-        "confirm_odoo": "Create in Odoo",
+        "confirm_odoo": "Write to Odoo",
     }
     if action.type not in labels:
         raise HTTPException(400, f"Unknown action {action.type!r}.")

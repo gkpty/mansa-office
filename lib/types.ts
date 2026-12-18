@@ -70,9 +70,9 @@ export interface SheetFix {
 }
 
 export interface PlanStep {
-  kind: "product" | "part" | "vendor_price" | "kit_bom" | "packaging";
+  kind: "product" | "photo" | "part" | "vendor_price" | "kit_bom" | "packaging";
   sku: string;
-  status: "create" | "exists" | "question";
+  status: "create" | "update" | "exists" | "question";
   summary: string;
   note: string;
 }

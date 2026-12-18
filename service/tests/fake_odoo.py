@@ -36,6 +36,8 @@ class FakeOdoo:
     def _matches(self, record: dict[str, Any], domain: list[Any]) -> bool:
         for field, op, expected in domain:
             value = _value(record, field, self)
+            if value is None and expected is False:
+                value = False  # Odoo reads an empty field as False
             if op == "=" and value != expected:
                 return False
             if op == "=ilike" and str(value or "").lower() != str(expected).lower():
@@ -108,5 +110,9 @@ class FakeOdoo:
         if method == "message_post":
             assert ids
             self.notes.append((model, ids[0], params["body"]))
+            self._next += 1
+            self.records["mail.message"].append(
+                {"id": self._next, "model": model, "res_id": ids[0], "body": params["body"]}
+            )
             return 1
         raise NotImplementedError(f"{model}.{method}")

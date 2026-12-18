@@ -276,6 +276,10 @@
   background: #ece6dc;
 }
 
+.step[data-status="update"] .status {
+  background: #dfe8f5;
+}
+
 .step[data-status="question"] .status {
   background: var(--banana);
 }

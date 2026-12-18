@@ -30,6 +30,7 @@ from ..claude.reader import read_purchase_order
 from ..claude.schemas import PurchaseOrderExtraction
 from ..claude.typos import find_typos
 from ..files.excel import workbook_to_text
+from ..google_drive import DriveError, Photo, ProductPhotos
 from .intake import file_kind
 from .odoo_upload import Odoo, Status, Step, StepKind, UploadPlan, apply_plan, plan_upload
 from .plan import arithmetic_questions, check_arithmetic
@@ -97,6 +98,7 @@ class Tools:
     sheet: PurchasingSheet
     odoo: Callable[[], Awaitable[Odoo]]  # opens a connection; the caller closes nothing
     odoo_url: str
+    photos: ProductPhotos | None = None  # None: Google Drive is not set up
 
 
 # Fixes -------------------------------------------------------------------------------
@@ -186,6 +188,13 @@ async def on_text(state: dict[str, Any], text: str, tools: Tools) -> list[dict[s
                 "as the container loading list or the order sheet. PDF or Excel."
             )
         ]
+    if (
+        stage in (Stage.ODOO_REVIEW, Stage.EXTERNAL_MATERIALS)
+        and state.get("supplier")
+        and re.search(r"\b(photos?|pictures?|images?|odoo)\b", text, re.IGNORECASE)
+    ):
+        # Check Odoo again: what is missing, photos included, goes on a new list.
+        return await _plan_odoo(state, tools)
     if stage == Stage.AWAITING_FILES:
         return [message("Attach the proforma invoice and any reference files with the paperclip.")]
     if stage == Stage.SHEET_REVIEW:
@@ -196,7 +205,7 @@ async def on_text(state: dict[str, Any], text: str, tools: Tools) -> list[dict[s
             )
         ]
     if stage == Stage.ODOO_REVIEW:
-        return [message("Press Create in Odoo on the list above when it looks right.")]
+        return [message("Press the button on the list above when it looks right.")]
     return [message('Noted. Say "new order" to upload another order.')]
 
 
@@ -345,66 +354,133 @@ def _order_rows(state: dict[str, Any], data: SheetData) -> list[SheetRow]:
     return [r for r in data.rows if r.sku in wanted]
 
 
-async def _plan_odoo(state: dict[str, Any], tools: Tools) -> list[dict[str, Any]]:
+async def _make_plan(state: dict[str, Any], tools: Tools) -> tuple[UploadPlan, list[SheetRow]]:
+    """The Odoo plan for the order's rows, photos from Drive included."""
     data = await tools.sheet.load()
     rows = _order_rows(state, data)
     supplier = Supplier(**state["supplier"])
-    odoo = await tools.odoo()
+    photos: dict[str, Photo | str] | None = None
+    drive_problem = ""
+    if tools.photos is None:
+        drive_problem = "Google Drive is not set up (PRODUCTS_DRIVE_FOLDER_ID)"
+    else:
+        try:
+            photos = await tools.photos.first_photos(supplier.id, [r.sku for r in rows])
+        except DriveError as e:
+            drive_problem = f"Google Drive: {e}"
     plan = await plan_upload(
-        odoo,
+        await tools.odoo(),
         data.catalog(rows),
         data.parts,
         vendor_name=supplier.company or supplier.name,
         hold=state.get("hold", {}),
+        photos=photos,
+        photos_unavailable=drive_problem,
     )
+    return plan, rows
+
+
+def _drive_problem(plan: UploadPlan) -> str:
+    """The reason photo steps are held when Drive itself failed, said once."""
+    notes = {s.note for s in plan.by_status(Status.QUESTION) if s.kind == StepKind.PHOTO}
+    return next((n for n in notes if n.startswith("Google Drive")), "")
+
+
+async def _plan_odoo(state: dict[str, Any], tools: Tools) -> list[dict[str, Any]]:
+    plan, _ = await _make_plan(state, tools)
     state["stage"] = Stage.ODOO_REVIEW
     counts = {s: len(plan.by_status(s)) for s in Status}
-    text = (
-        f"The sheet is ready. In Odoo I'll create {counts[Status.CREATE]} record(s): products, "
-        "vendor prices with the supplier's codes, kit parts and BoMs for multibox products, and "
-        "packagings for cartons that hold several pieces."
-    )
+    first_time = not state.get("created")
+    if first_time:
+        text = (
+            f"The sheet is ready. In Odoo I'll create {counts[Status.CREATE]} record(s): "
+            "products, their photos from Drive, vendor prices with the supplier's codes, kit "
+            "parts and BoMs for multibox products, and packagings for cartons that hold "
+            "several pieces."
+        )
+    else:
+        new_photos = sum(1 for s in plan.by_status(Status.CREATE) if s.kind == StepKind.PHOTO)
+        others = counts[Status.CREATE] - new_photos
+        bits = []
+        if new_photos:
+            bits.append(f"add {new_photos} photo(s)")
+        if others:
+            bits.append(f"create {others} record(s)")
+        if counts[Status.UPDATE]:
+            bits.append(f"update {counts[Status.UPDATE]} record(s) I made, to match the sheet")
+        text = (
+            "I checked Odoo against the sheet again. I'll " + ", ".join(bits) + "."
+            if bits
+            else "I checked Odoo against the sheet again: nothing to add or change."
+        )
+    if counts[Status.UPDATE] and first_time:
+        text += f" {counts[Status.UPDATE]} record(s) I made earlier differ and will be updated."
     if counts[Status.EXISTS]:
-        text += f" {counts[Status.EXISTS]} already exist and stay as they are."
-    if counts[Status.QUESTION]:
+        text += f" {counts[Status.EXISTS]} already match and stay as they are."
+    if problem := _drive_problem(plan):
+        text += (
+            f" I can't add photos yet. {problem.removeprefix('Google Drive: ')} "
+            'Tell me "add the photos" once that is done.'
+        )
+    elif counts[Status.QUESTION]:
         text += f" {counts[Status.QUESTION]} are held back; the reason is on each."
-    return [message(text + " Check the list and press Create in Odoo.", card=plan_card(plan))]
+    if counts[Status.CREATE] or counts[Status.UPDATE]:
+        text += " Check the list and press the button to write it to Odoo."
+    return [message(text, card=plan_card(plan))]
 
 
 async def _create_in_odoo(
     state: dict[str, Any], messages: list[dict[str, Any]], tools: Tools
 ) -> list[dict[str, Any]]:
-    data = await tools.sheet.load()
-    rows = _order_rows(state, data)
-    supplier = Supplier(**state["supplier"])
-    odoo = await tools.odoo()
-    plan = await plan_upload(
-        odoo,
-        data.catalog(rows),
-        data.parts,
-        vendor_name=supplier.company or supplier.name,
-        hold=state.get("hold", {}),
-    )
+    plan, rows = await _make_plan(state, tools)
     run_id = f"pablo-{uuid.uuid4().hex[:8]}"
-    done = await apply_plan(odoo, plan, run_id=run_id)
+    done = await apply_plan(
+        await tools.odoo(),
+        plan,
+        run_id=run_id,
+        photo_bytes=tools.photos.download if tools.photos else None,
+    )
     close_cards(messages, "odoo_plan", run=run_id)
     created = [s for s in done if s.status == Status.CREATE and s.odoo_id]
+    updated = [s for s in done if s.status == Status.UPDATE]
     products = [s for s in created if s.kind in (StepKind.PRODUCT, StepKind.PART)]
+    photos = [s for s in created if s.kind == StepKind.PHOTO]
     held = plan.by_status(Status.QUESTION) + [s for s in done if s.status == Status.QUESTION]
+    first_time = not state.get("created")
     state["stage"] = Stage.EXTERNAL_MATERIALS
-    state["created"] = [{"sku": s.sku, "kind": s.kind.value, "id": s.odoo_id} for s in created]
+    state.setdefault("created", []).extend(
+        {"sku": s.sku, "kind": s.kind.value, "id": s.odoo_id}
+        for s in created
+        if s.kind != StepKind.PHOTO
+    )
 
-    lines = [
-        f"Done (run {run_id}): created {len(created)} record(s) in Odoo, "
-        f"{len(products)} of them products."
-    ]
-    for s in products[:30]:
+    others = len(created) - len(photos)
+    bits = []
+    if others:
+        bits.append(f"created {others} record(s), {len(products)} of them products")
+    if photos:
+        bits.append(f"added {len(photos)} photo(s)")
+    if updated:
+        bits.append(f"updated {len(updated)} record(s)")
+    lines = [f"Done (run {run_id}): " + (", ".join(bits) if bits else "nothing to write") + "."]
+    for s in updated:
+        lines.append(f"• {s.kind} {s.sku}: {s.note}")
+    link_ids = {s.sku: s.odoo_id for s in products}
+    link_ids.update({s.sku: s.odoo_id for s in photos if s.sku not in link_ids})
+    for sku, odoo_id in list(link_ids.items())[:30]:
         lines.append(
-            f"• {s.sku}: {tools.odoo_url}/web#id={s.odoo_id}&model=product.template&view_type=form"
+            f"• {sku}: {tools.odoo_url}/web#id={odoo_id}&model=product.template&view_type=form"
         )
+    drive = _drive_problem(plan)
+    if drive:
+        lines.append(f"No photos added: {drive}")
+    held = [s for s in held if not (drive and s.kind == StepKind.PHOTO and s.note == drive)]
     if held:
         lines.append("Held back: " + "; ".join(f"{s.kind} {s.sku} ({s.note})" for s in held))
-    return [message("\n".join(lines)), _external_materials_question(rows)]
+    reply = [message("\n".join(lines))]
+    if first_time:
+        reply.append(_external_materials_question(rows))
+    return reply
 
 
 def _external_materials_question(rows: list[SheetRow]) -> dict[str, Any]:

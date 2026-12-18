@@ -449,6 +449,7 @@ function FixRow({
 
 const KIND_LABEL: Record<PlanStep["kind"], string> = {
   product: "Products",
+  photo: "Photos from Drive",
   part: "Kit parts (one per box)",
   kit_bom: "Kit BoMs",
   vendor_price: "Vendor prices",
@@ -456,6 +457,7 @@ const KIND_LABEL: Record<PlanStep["kind"], string> = {
 };
 const STATUS_LABEL: Record<PlanStep["status"], string> = {
   create: "create",
+  update: "update",
   exists: "exists",
   question: "held",
 };
@@ -470,23 +472,37 @@ function PlanCard({
   onAct: (action: ConversationAction) => void;
 }) {
   const kinds = Object.keys(KIND_LABEL) as PlanStep["kind"][];
+  const toWrite = card.counts.create + (card.counts.update ?? 0);
+  const onlyUpdates = card.counts.create === 0 && toWrite > 0;
   return (
     <div className={styles.card} data-open={card.open}>
       <p className={styles.counts}>
-        <strong>{card.counts.create}</strong> to create · {card.counts.exists}{" "}
-        already in Odoo · {card.counts.question} held
+        <strong>{card.counts.create}</strong> to create
+        {card.counts.update ? (
+          <>
+            {" "}
+            · <strong>{card.counts.update}</strong> to update
+          </>
+        ) : null}{" "}
+        · {card.counts.exists} already in Odoo · {card.counts.question} held
       </p>
       {kinds.map((kind) => {
         const steps = card.steps.filter((step) => step.kind === kind);
         if (steps.length === 0) return null;
+        const work = steps.filter(
+          (step) => step.status === "create" || step.status === "update",
+        ).length;
+        const held = steps.filter((step) => step.status === "question").length;
         return (
           <details
             key={kind}
             className={styles.group}
-            open={kind !== "product" ? undefined : card.open}
+            open={card.open && (work > 0 || held > 0) ? true : undefined}
           >
             <summary>
-              {KIND_LABEL[kind]} ({steps.length})
+              {KIND_LABEL[kind]} ({steps.length}
+              {work > 0 && work < steps.length ? `, ${work} to write` : ""}
+              {held > 0 ? `, ${held} held` : ""})
             </summary>
             <ul className={styles.steps}>
               {steps.map((step) => (
@@ -523,10 +539,10 @@ function PlanCard({
           <button
             type="button"
             className={styles.primary}
-            disabled={locked || card.counts.create === 0}
+            disabled={locked || toWrite === 0}
             onClick={() => onAct({ type: "confirm_odoo" })}
           >
-            Create in Odoo
+            {onlyUpdates ? "Update Odoo" : "Write to Odoo"}
           </button>
         </div>
       )}

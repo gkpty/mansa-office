@@ -122,7 +122,7 @@ Sheets, Drive and photo handling, through the asset_pipeline library.
 
 #### Sprint 3: Drive and photos
 
-- [ ] Find a SKU's photo folder under the supplier folders in Drive
+- [x] Find a SKU's photo folder under the supplier folders in Drive (the service's `google_drive.py`, for now)
 - [ ] Optimise a photo for Odoo
 
 #### Backlog
@@ -186,6 +186,7 @@ Confirming the bill, the receipt and storage stay with Gabriel in Odoo.
 - [x] Plan from the sheet rows with nothing written: each step says create, exists or question
 - [x] Products with name, internal reference, barcode, category (learned from the products already in Odoo) and cost; kit parts not sold or bought alone; kit BoMs; "Box of N" packagings
 - [x] Vendor price line: supplier, full vendor code, price and currency
+- [x] Product photo: the first photo in Drive at `products/<supplier>/<sku>/photos`, also added to products created without one; a photo already in Odoo is kept
 - [x] Hold a step back with its reason: duplicate barcode, box count against the multibox tab, missing vendor, category or Manufacturing app
 - [x] Running the same plan twice creates nothing twice, and every new record gets a note with its run
 - [ ] Run it on the staging database, then production
