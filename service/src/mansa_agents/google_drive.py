@@ -2,13 +2,22 @@
 
 The layout is the asset pipeline's: ``products/<supplier>/<sku>/photos/``, where
 ``photos`` holds the finished photos (the pipeline keeps originals in ``og-photos``).
-The products folder must be shared with the service account (Viewer is enough),
-and the Drive API must be enabled in the service account's Google Cloud project.
+The products folder must be shared with the service account, and the Drive API
+must be enabled in the service account's Google Cloud project. Viewer is enough
+to read photos; sorting a folder of photos into SKU folders (photo_sort.py)
+needs Editor on the products folder and on the folder the photos come in.
+
+A service account has no Drive storage of its own, so the optimised copies it
+uploads need either a products folder in a shared drive, or
+GOOGLE_DRIVE_IMPERSONATE: a user Pablo acts as, through domain-wide delegation,
+who then owns the files. Folders and moves need neither.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -17,10 +26,12 @@ import google.auth.transport.requests
 import httpx
 from google.oauth2 import service_account
 
-SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/drive"]
 API = "https://www.googleapis.com/drive/v3/files"
+UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files"
 FOLDER = "application/vnd.google-apps.folder"
 PHOTOS_SUBDIR = "photos"
+ORIGINALS_SUBDIR = "og-photos"
 # Odoo resizes what it gets; anything bigger than this is not a product photo.
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 
@@ -37,11 +48,29 @@ class DriveError(RuntimeError):
     pass
 
 
+class NoStorageError(DriveError):
+    """Drive refused a new file: the service account owns it and has no storage."""
+
+
+def folder_id_from(text: str) -> str | None:
+    """The folder id in a Drive link such as https://drive.google.com/drive/folders/<id>."""
+
+    m = re.search(r"drive\.google\.com/(?:drive/(?:u/\d+/)?folders/|open\?id=)([\w-]{20,})", text)
+    return m.group(1) if m else None
+
+
 class DriveClient:
-    def __init__(self, key_file: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self._credentials = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
+    def __init__(
+        self,
+        key_file: str,
+        *,
+        subject: str = "",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        credentials = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
             key_file, scopes=SCOPES
         )
+        self._credentials = credentials.with_subject(subject) if subject else credentials
         self._http = httpx.AsyncClient(timeout=60.0, transport=transport)
 
     async def aclose(self) -> None:
@@ -116,6 +145,74 @@ class DriveClient:
         _raise_for(response)
         return response.content
 
+    async def create_folder(self, name: str, parent: str) -> str:
+        response = await self._http.post(
+            API,
+            params={"supportsAllDrives": "true", "fields": "id"},
+            json={"name": name, "mimeType": FOLDER, "parents": [parent]},
+            headers=await self._headers(),
+        )
+        _raise_for(response)
+        return str(response.json()["id"])
+
+    async def folder(self, name: str, parent: str) -> str:
+        """The child folder with this name, made if it isn't there."""
+        for f in await self.children(parent, folders=True):
+            if f["name"].strip() == name:
+                return str(f["id"])
+        return await self.create_folder(name, parent)
+
+    async def move(self, file_id: str, to: str, *, name: str | None = None) -> None:
+        """Move a file into a folder, out of all its current ones. The owner stays the same."""
+        response = await self._http.get(
+            f"{API}/{file_id}",
+            params={"fields": "parents", "supportsAllDrives": "true"},
+            headers=await self._headers(),
+        )
+        _raise_for(response)
+        params = {
+            "addParents": to,
+            "removeParents": ",".join(response.json().get("parents", [])),
+            "supportsAllDrives": "true",
+            "fields": "id",
+        }
+        response = await self._http.patch(
+            f"{API}/{file_id}",
+            params=params,
+            json={"name": name} if name else {},
+            headers=await self._headers(),
+        )
+        _raise_for(response)
+
+    async def upload(self, name: str, parent: str, data: bytes, mime_type: str) -> str:
+        boundary = "pablo-upload-boundary"
+        metadata = json.dumps({"name": name, "parents": [parent]})
+        body = (
+            (
+                f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+                f"{metadata}\r\n--{boundary}\r\nContent-Type: {mime_type}\r\n\r\n"
+            ).encode()
+            + data
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        response = await self._http.post(
+            UPLOAD_API,
+            params={"uploadType": "multipart", "supportsAllDrives": "true", "fields": "id"},
+            content=body,
+            headers={
+                **await self._headers(),
+                "Content-Type": f"multipart/related; boundary={boundary}",
+            },
+        )
+        if response.status_code == 403 and "storage" in response.text.lower():
+            raise NoStorageError(
+                "Google Drive won't store files Pablo makes: his service account has no "
+                "storage. Move the products folder into a shared drive, or set "
+                "GOOGLE_DRIVE_IMPERSONATE to a user he can act as."
+            )
+        _raise_for(response)
+        return str(response.json()["id"])
+
 
 def _raise_for(response: httpx.Response) -> None:
     if response.is_success:
@@ -138,6 +235,7 @@ class ProductPhotos:
     def __init__(self, drive: DriveClient, products_folder_id: str) -> None:
         self._drive = drive
         self._root = products_folder_id
+        self.root = products_folder_id
         self._suppliers: dict[str, str] | None = None
         self._skus: dict[str, dict[str, str]] = {}
 
@@ -170,17 +268,22 @@ class ProductPhotos:
         if sku_id is None:
             return f"no folder named {sku} in products/{supplier}"
         subdirs = {f["name"]: f["id"] for f in await self._drive.children(sku_id, folders=True)}
-        photos_id = subdirs.get(PHOTOS_SUBDIR)
-        where = f"products/{supplier}/{sku}/{PHOTOS_SUBDIR}"
-        if photos_id is None:
+        files: list[dict[str, Any]] = []
+        # The finished photos first; the originals when nobody made finished ones.
+        for subdir in (PHOTOS_SUBDIR, ORIGINALS_SUBDIR):
+            if (folder_id := subdirs.get(subdir)) is None:
+                continue
+            where = f"products/{supplier}/{sku}/{subdir}"
+            files = await self._drive.children(folder_id, folders=False)
+            for f in files:
+                if (
+                    f.get("mimeType", "").startswith("image/")
+                    and int(f.get("size") or 0) <= MAX_PHOTO_BYTES
+                ):
+                    return Photo(f["id"], f["name"], f["mimeType"], where)
+        if not subdirs.keys() & {PHOTOS_SUBDIR, ORIGINALS_SUBDIR}:
             return f"no {PHOTOS_SUBDIR} folder in products/{supplier}/{sku}"
-        files = await self._drive.children(photos_id, folders=False)
-        for f in files:
-            if (
-                f.get("mimeType", "").startswith("image/")
-                and int(f.get("size") or 0) <= MAX_PHOTO_BYTES
-            ):
-                return Photo(f["id"], f["name"], f["mimeType"], where)
+        where = f"products/{supplier}/{sku}/{PHOTOS_SUBDIR}"
         return f"no image in {where}" + (f" ({len(files)} other file(s))" if files else "")
 
     async def first_photos(self, supplier: str, skus: Iterable[str]) -> dict[str, Photo | str]:
@@ -191,3 +294,10 @@ class ProductPhotos:
 
     async def download(self, photo: Photo) -> bytes:
         return await self._drive.download(photo.file_id)
+
+    @property
+    def drive(self) -> DriveClient:
+        return self._drive
+
+    async def supplier_folder(self, supplier: str) -> str | None:
+        return await self._supplier_folder(supplier)

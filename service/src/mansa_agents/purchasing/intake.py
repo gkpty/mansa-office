@@ -14,7 +14,8 @@ import anthropic
 
 from ..claude.reader import FileKind, ReadResult, read_purchase_order
 from ..claude.schemas import PurchaseOrderExtraction
-from ..files.excel import workbook_to_text
+from ..files.excel import csv_to_text, workbook_to_text
+from ..files.images import image_for_claude
 from ..odoo.lookups import OdooLookups
 from .plan import Matches, Plan, Question, SheetProduct, build_plan
 
@@ -45,7 +46,24 @@ def file_kind(filename: str) -> FileKind:
         return "pdf"
     if suffix in (".xlsx", ".xlsm"):
         return "xlsx"
-    raise ValueError(f"Pablo reads PDF and Excel (.xlsx) files, not {suffix or 'this file'}.")
+    if suffix == ".csv":
+        return "csv"
+    if suffix in (".jpg", ".jpeg", ".png"):
+        return "image"
+    raise ValueError(
+        f"Pablo reads PDF, Excel (.xlsx), CSV, JPEG and PNG files, not {suffix or 'this file'}."
+    )
+
+
+def file_content(kind: FileKind, data: bytes) -> bytes | str:
+    """What the reader gets: PDF bytes, a photo fit for Claude, or the workbook as text."""
+    if kind == "xlsx":
+        return workbook_to_text(data)
+    if kind == "csv":
+        return csv_to_text(data)
+    if kind == "image":
+        return image_for_claude(data)
+    return data
 
 
 async def gather_matches(
@@ -92,7 +110,7 @@ async def propose_plan(
     data: bytes,
 ) -> IntakeResult:
     kind = file_kind(filename)
-    content: bytes | str = data if kind == "pdf" else workbook_to_text(data)
+    content = file_content(kind, data)
     read = await read_purchase_order(
         claude, model=model, kind=kind, content=content, filename=filename
     )

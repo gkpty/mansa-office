@@ -1,7 +1,7 @@
 # Mansa agent service
 
 The Python service that runs the agents. The office app calls it; WhatsApp will too.
-The plan for every feature is in `../ROADMAP.md`, and `../docs.md` describes each one.
+The plan for every feature is in `../docs/roadmap.md`; how Pablo is built is in `../docs/agents/purchasing/technical.md`.
 
 ## Run it
 

@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 import type {
   Agent,
   Conversation,
   ConversationAction,
   ConversationCard,
+  LandedInputs,
   ConversationMessage,
   PlanStep,
+  QuestionAnswer,
   SheetFix,
 } from "@/lib/types";
 import {
@@ -21,9 +23,12 @@ import {
 import styles from "./ConversationChat.module.css";
 
 const POLL_MS = 1500;
-const ACCEPT = ".pdf,.xlsx,.xlsm";
+const ACCEPT = ".pdf,.xlsx,.xlsm,.csv,.jpg,.jpeg,.png";
+/** The service takes at most this many files in one message. */
+const MAX_FILES = 12;
 /** Fixes Pablo proposes but that need a word with the supplier first start unticked. */
-const UNTICKED_RULES = new Set(["price"]);
+// Changes Gabriel opts into: a price, or a supplier code a vendor may also use.
+const UNTICKED_RULES = new Set(["price", "upholstery_ref"]);
 
 const storageKey = (agentId: string) => `conversation:${agentId}`;
 
@@ -39,7 +44,7 @@ export function ConversationChat({ agent }: { agent: Agent }) {
   const [sending, setSending] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const begin = useCallback(async () => {
     setError(null);
@@ -129,8 +134,32 @@ export function ConversationChat({ agent }: { agent: Agent }) {
     }
   }
 
+  // Enter or Cmd/Ctrl+Enter sends; Shift+Enter starts a new line. Not while
+  // an input method is composing (Chinese or Vietnamese typing).
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
   function pickFiles(event: ChangeEvent<HTMLInputElement>) {
-    setFiles(Array.from(event.target.files ?? []));
+    // Each pick adds to the files already chosen; the same file twice counts once.
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    setFiles((current) => {
+      const seen = new Set(current.map(fileKey));
+      const added = picked.filter((f) => !seen.has(fileKey(f)));
+      return [...current, ...added].slice(0, MAX_FILES);
+    });
+  }
+
+  function removeFile(key: string) {
+    setFiles((current) => current.filter((f) => fileKey(f) !== key));
   }
 
   const act = useCallback(
@@ -193,21 +222,37 @@ export function ConversationChat({ agent }: { agent: Agent }) {
         {files.length > 0 && (
           <ul className={styles.picked} aria-label="Files to send">
             {files.map((file) => (
-              <li key={file.name} className={styles.file}>
+              <li key={fileKey(file)} className={styles.file}>
                 {file.name}
+                <button
+                  type="button"
+                  className={styles.removeFile}
+                  onClick={() => removeFile(fileKey(file))}
+                  disabled={locked}
+                  aria-label={`Remove ${file.name}`}
+                >
+                  ×
+                </button>
               </li>
             ))}
           </ul>
         )}
         <div className={styles.row}>
-          <label className={styles.attach} title="Attach PDF or Excel files">
+          <label
+            className={styles.attach}
+            title={
+              files.length >= MAX_FILES
+                ? `At most ${MAX_FILES} files per message`
+                : "Attach PDF, Excel, CSV, JPEG or PNG files"
+            }
+          >
             <input
               ref={fileRef}
               type="file"
               accept={ACCEPT}
               multiple
               onChange={pickFiles}
-              disabled={locked}
+              disabled={locked || files.length >= MAX_FILES}
               className={styles.hidden}
             />
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -221,13 +266,14 @@ export function ConversationChat({ agent }: { agent: Agent }) {
             </svg>
             <span className={styles.hidden}>Attach files</span>
           </label>
-          <input
+          <textarea
             ref={inputRef}
             className={styles.input}
-            type="text"
+            rows={1}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder={`Message ${agent.name}`}
+            onKeyDown={sendOnEnter}
+            placeholder={`Message ${agent.name} (Shift+Enter for a new line)`}
             aria-label={`Message for ${agent.name}`}
             maxLength={4000}
             autoComplete="off"
@@ -308,6 +354,13 @@ function Card({
 }) {
   if (card.type === "fixes")
     return <FixesCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "materials")
+    return <MaterialsCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "photo_sort")
+    return <PhotoSortCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "landed_inputs")
+    return <LandedInputsCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "landed_costs") return <LandedCostsCard card={card} />;
   return <PlanCard card={card} locked={locked} onAct={onAct} />;
 }
 
@@ -409,8 +462,12 @@ function FixRow({
   const body = (
     <>
       <span className={styles.where}>
-        Row {item.row} · {item.column} ·{" "}
-        <span className={styles.sku}>{item.sku}</span>
+        {item.row === 0
+          ? "New row"
+          : item.tab && item.tab !== "products"
+            ? `${item.tab} row ${item.row}`
+            : `Row ${item.row}`}{" "}
+        · {item.column} · <span className={styles.sku}>{item.sku}</span>
       </span>
       <span className={styles.change}>
         <del>{item.current || "(empty)"}</del>
@@ -454,6 +511,23 @@ const KIND_LABEL: Record<PlanStep["kind"], string> = {
   kit_bom: "Kit BoMs",
   vendor_price: "Vendor prices",
   packaging: "Packagings",
+  uom: "Units of measure",
+  vendor: "Material vendors",
+  material: "Materials",
+  material_price: "Material vendor prices",
+  material_po: "Material purchase orders (draft, to the factory)",
+  part_price: "Kit parts bought from the factory",
+  subcontract_bom: "Subcontracting BoMs",
+  product_cost: "Product costs",
+  purchase_order: "Purchase order (draft)",
+  po_arrival: "Expected arrival",
+  landed_cost: "Landed costs (draft)",
+};
+const PLAN_BUTTON: Record<string, string> = {
+  confirm_materials: "Write materials to Odoo",
+  confirm_po: "Create the draft purchase order",
+  confirm_landed: "Write the landed costs to Odoo",
+  confirm_arrival: "Set the expected arrival",
 };
 const STATUS_LABEL: Record<PlanStep["status"], string> = {
   create: "create",
@@ -540,11 +614,551 @@ function PlanCard({
             type="button"
             className={styles.primary}
             disabled={locked || toWrite === 0}
-            onClick={() => onAct({ type: "confirm_odoo" })}
+            onClick={() => onAct({ type: card.action ?? "confirm_odoo" })}
           >
-            {onlyUpdates ? "Update Odoo" : "Write to Odoo"}
+            {card.action && card.action in PLAN_BUTTON
+              ? PLAN_BUTTON[card.action]
+              : onlyUpdates
+                ? "Update Odoo"
+                : "Write to Odoo"}
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+const money = (value: number | null | undefined) =>
+  value === null || value === undefined
+    ? "—"
+    : value.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
+function MaterialsCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "materials" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  const initial = card.materials.filter((m) => m.absorb).map((m) => m.sku);
+  const [absorb, setAbsorb] = useState<Set<string>>(() => new Set(initial));
+  const changed =
+    absorb.size !== initial.length || initial.some((sku) => !absorb.has(sku));
+
+  function toggle(sku: string) {
+    setAbsorb((all) => {
+      const next = new Set(all);
+      if (next.has(sku)) next.delete(sku);
+      else next.add(sku);
+      return next;
+    });
+  }
+
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <ul className={styles.items}>
+        {card.materials.map((m) => (
+          <li
+            key={m.sku}
+            className={styles.item}
+            data-question={!m.sure || m.landed === null ? "true" : undefined}
+          >
+            <span className={styles.itemBody}>
+              <span className={styles.where}>
+                {m.name} · {m.kind} ·{" "}
+                <span className={styles.sku}>{m.sku}</span>
+                {!m.sure && <span className={styles.badge}> check </span>}
+              </span>
+              <span className={styles.reason}>
+                {m.vendor || "No invoice yet"}
+                {m.vendor_code ? ` · ${m.vendor_code}` : ""}
+                {m.bought ? ` · ${m.bought}` : ""}
+                {m.width !== null &&
+                  ` · roll ${m.width.toFixed(2)} m${m.width_assumed ? " (assumed)" : ""}`}
+              </span>
+              {m.landed !== null && (
+                <span>
+                  <strong>
+                    {money(m.landed)} per {m.unit}
+                  </strong>{" "}
+                  landed = {money(m.price)} price + {money(m.shipping)} shipping
+                  + {money(m.charges)} duties and other
+                </span>
+              )}
+              {m.consumption && (
+                <span className={styles.reason}>{m.consumption}</span>
+              )}
+              {m.landed !== null && (
+                <span className={styles.reason}>
+                  Bought {m.stock_qty} {m.unit}, used {m.used} {m.unit}
+                  {m.leftover > 0
+                    ? `, ${m.leftover} ${m.unit} left over (${money(m.leftover_value)})`
+                    : ""}
+                </span>
+              )}
+              {m.all_used ? (
+                <span className={styles.reason}>
+                  All of it went into the pieces, so all of it is charged to
+                  them.
+                </span>
+              ) : (
+                m.leftover > 0 && (
+                  <label className={styles.itemLabel}>
+                    <input
+                      type="checkbox"
+                      checked={absorb.has(m.sku)}
+                      disabled={!card.open}
+                      onChange={() => toggle(m.sku)}
+                    />
+                    <span>Spread the leftover over its products</span>
+                  </label>
+                )
+              )}
+              <span className={styles.reason}>{m.reason}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <details className={styles.group} open={card.open ? true : undefined}>
+        <summary>Product costs ({card.products.length})</summary>
+        <ul className={styles.steps}>
+          {card.products.map((p) => (
+            <li key={`${p.sku}-${p.material}`} className={styles.step}>
+              <span>
+                <span className={styles.sku}>{p.sku}</span>
+                <span className={styles.stepSku}>
+                  {p.total === null
+                    ? "waits for its invoice or consumption"
+                    : `${money(p.factory_cost)} factory + ${p.per_piece} ${p.unit} × landed = ${money(p.material_cost)} material → ${money(p.total)}`}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+
+      {(card.conversions ?? []).length > 0 && (
+        <div className={styles.group}>
+          <strong>Converted to USD</strong>
+          <ul className={styles.steps}>
+            {(card.conversions ?? []).map((c) => (
+              <li key={c} className={styles.reason}>
+                {c}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {card.questions.length > 0 && (
+        <Questions
+          questions={card.questions}
+          open={card.open}
+          locked={locked}
+          onSend={(answers) =>
+            onAct({ type: "materials_answer", answers, accepted: [...absorb] })
+          }
+        />
+      )}
+      {card.problems.length > 0 && (
+        <div className={styles.group}>
+          <strong>Missing</strong>
+          <ul className={styles.steps}>
+            {card.problems.map((p) => (
+              <li key={p} className={styles.reason}>
+                {p}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {card.open && (
+        <div className={styles.actions}>
+          {changed && (
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={locked}
+              onClick={() =>
+                onAct({ type: "materials_recost", accepted: [...absorb] })
+              }
+            >
+              Recalculate
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked}
+            onClick={() =>
+              onAct({ type: "materials_confirm", accepted: [...absorb] })
+            }
+          >
+            Looks right
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function fileKey(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+/** Questions a plain yes or no can answer; the rest need a value typed in. */
+function isYesNo(question: string): boolean {
+  const asks = question.trim();
+  return (
+    (asks.includes("?") || /\bconfirm\b/i.test(asks)) &&
+    !/^(what|which|how|when|where|who)\b/i.test(asks)
+  );
+}
+
+function Questions({
+  questions,
+  open,
+  locked,
+  onSend,
+}: {
+  questions: string[];
+  open: boolean;
+  locked: boolean;
+  onSend: (answers: QuestionAnswer[]) => void;
+}) {
+  const [answers, setAnswers] = useState<Record<string, QuestionAnswer>>({});
+  const answered = Object.values(answers).filter(
+    (a) => a.answer !== null || a.comment.trim(),
+  );
+
+  function set(question: string, change: Partial<QuestionAnswer>) {
+    setAnswers((all) => {
+      const was = all[question] ?? { question, answer: null, comment: "" };
+      return { ...all, [question]: { ...was, ...change } };
+    });
+  }
+
+  return (
+    <div className={styles.group}>
+      <strong>Questions ({questions.length})</strong>
+      <ol className={styles.questions}>
+        {questions.map((q) => {
+          const a = answers[q];
+          const yesNo = isYesNo(q);
+          return (
+            <li key={q} className={styles.question}>
+              <span>{q}</span>
+              {open && (
+                <span className={styles.answerRow}>
+                  {yesNo && (
+                    <span
+                      className={styles.yesNo}
+                      role="group"
+                      aria-label="Answer"
+                    >
+                      {(["yes", "no"] as const).map((choice) => (
+                        <button
+                          key={choice}
+                          type="button"
+                          aria-pressed={a?.answer === choice}
+                          disabled={locked}
+                          onClick={() =>
+                            set(q, {
+                              answer: a?.answer === choice ? null : choice,
+                            })
+                          }
+                        >
+                          {choice === "yes" ? "Yes" : "No"}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                  <input
+                    className={styles.comment}
+                    type="text"
+                    value={a?.comment ?? ""}
+                    disabled={locked}
+                    onChange={(event) =>
+                      set(q, { comment: event.target.value })
+                    }
+                    placeholder={
+                      !yesNo
+                        ? "Your answer"
+                        : a?.answer === "no"
+                          ? "What is it instead?"
+                          : "Comment (optional)"
+                    }
+                    aria-label={`Answer to: ${q}`}
+                    data-wanted={
+                      !yesNo || a?.answer === "no" ? "true" : undefined
+                    }
+                  />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {open && (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked || answered.length === 0}
+            onClick={() => {
+              onSend(answered);
+              setAnswers({});
+            }}
+          >
+            Send {answered.length || ""} answer
+            {answered.length === 1 ? "" : "s"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PhotoSortCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "photo_sort" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  const placed = card.items.filter((item) => item.sku);
+  const [ticked, setTicked] = useState<Set<string>>(
+    () => new Set(card.accepted ?? placed.map((item) => item.file_id)),
+  );
+  const toggle = (id: string) =>
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const unplaced = card.items.filter((item) => !item.sku);
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <ul className={styles.items}>
+        {placed.map((item) => (
+          <li key={item.file_id} className={styles.item}>
+            <label className={styles.itemLabel}>
+              <input
+                type="checkbox"
+                checked={ticked.has(item.file_id)}
+                disabled={!card.open || locked}
+                onChange={() => toggle(item.file_id)}
+              />
+              <span className={styles.itemBody}>
+                <span className={styles.where}>
+                  {item.name} → <span className={styles.sku}>{item.sku}</span>
+                </span>
+                <span className={styles.reason}>by {item.how}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {unplaced.length > 0 && (
+        <details className={styles.group}>
+          <summary>
+            Not placed ({unplaced.length}): they stay where they are
+          </summary>
+          <ul className={styles.steps}>
+            {unplaced.map((item) => (
+              <li key={item.file_id} className={styles.step}>
+                {item.name} <span className={styles.reason}>— {item.how}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {card.open && (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked || ticked.size === 0}
+            onClick={() =>
+              onAct({ type: "confirm_photos", accepted: [...ticked] })
+            }
+          >
+            File {ticked.size} photo{ticked.size === 1 ? "" : "s"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LANDED_FIELDS: {
+  key: keyof LandedInputs;
+  label: string;
+  unit: "%" | "USD";
+}[] = [
+  { key: "duty_percent", label: "Import duty (DAI), on CIF", unit: "%" },
+  { key: "import_tax_percent", label: "ITBMS, on CIF + duty", unit: "%" },
+  { key: "local_transport", label: "Local transport", unit: "USD" },
+  { key: "customs", label: "Customs broker and fees", unit: "USD" },
+  { key: "handling", label: "Handling and storage", unit: "USD" },
+  { key: "other", label: "Other", unit: "USD" },
+];
+
+function LandedInputsCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "landed_inputs" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      LANDED_FIELDS.map(({ key }) => [
+        key,
+        card.values[key] === null ? "" : String(card.values[key]),
+      ]),
+    ),
+  );
+  const send = () =>
+    onAct({
+      type: "landed_estimate",
+      values: Object.fromEntries(
+        LANDED_FIELDS.map(({ key }) => {
+          const text = values[key].trim().replace(",", ".");
+          const n = Number(text);
+          return [key, text === "" || Number.isNaN(n) ? null : n];
+        }),
+      ),
+    });
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <ul className={styles.items}>
+        {LANDED_FIELDS.map(({ key, label, unit }) => (
+          <li key={key} className={styles.item}>
+            <label className={styles.answerRow}>
+              <span className={styles.itemBody}>
+                {label}
+                {card.quoted.includes(key) && (
+                  <span className={styles.reason}> — also on the quote</span>
+                )}
+              </span>
+              <input
+                className={styles.comment}
+                inputMode="decimal"
+                placeholder={unit === "%" ? "e.g. 10" : "blank if unknown"}
+                value={values[key]}
+                disabled={!card.open || locked}
+                onChange={(event) =>
+                  setValues((v) => ({ ...v, [key]: event.target.value }))
+                }
+                aria-label={`${label} (${unit})`}
+              />
+              <span className={styles.reason}>{unit}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.reason}>
+        Leave a box blank if you don&apos;t know it yet; put 0 when there is
+        none.
+      </p>
+      {card.open && (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked}
+            onClick={send}
+          >
+            Estimate
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LandedCostsCard({
+  card,
+}: {
+  card: Extract<ConversationCard, { type: "landed_costs" }>;
+}) {
+  return (
+    <div className={styles.card} data-open="true">
+      <p className={styles.counts}>
+        {card.kind === "estimate" ? "Estimated" : "Actual"} landed costs:{" "}
+        <strong>{money(card.total)}</strong> USD on {money(card.goods)} of goods
+        {card.percent !== null ? ` (${card.percent}%)` : ""}
+      </p>
+      <ul className={styles.steps}>
+        {card.by_type.map((t) => (
+          <li key={t.type} className={styles.step}>
+            <span>
+              {t.label}: <strong>{money(t.amount)}</strong>
+              {t.estimate !== null && t.estimate !== t.amount && (
+                <span className={styles.reason}>
+                  {" "}
+                  — estimated {money(t.estimate)}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <details className={styles.group}>
+        <summary>Where each amount comes from ({card.lines.length})</summary>
+        <ul className={styles.steps}>
+          {card.lines.map((line, i) => (
+            <li
+              key={i}
+              className={styles.step}
+              data-status={line.actual ? "create" : "exists"}
+            >
+              <span className={styles.status}>
+                {line.actual ? "bill" : "estimate"}
+              </span>
+              <span>
+                {line.label}: {money(line.amount_usd)} — {line.description}
+                <span className={styles.stepSku}>{line.source}</span>
+                {line.original && (
+                  <span className={styles.reason}> ({line.original})</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <details className={styles.group}>
+        <summary>
+          Cost per piece once landed ({card.products.length} products, spread by
+          value)
+        </summary>
+        <ul className={styles.steps}>
+          {card.products.map((p) => (
+            <li key={p.sku} className={styles.step}>
+              <span>
+                <span className={styles.sku}>{p.sku}</span> × {p.quantity}:{" "}
+                {money(p.unit_price)} → <strong>{money(p.landed_unit)}</strong>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {card.missing.length > 0 && (
+        <p className={styles.reason}>
+          Still missing: {card.missing.join(", ")}.
+        </p>
       )}
     </div>
   );

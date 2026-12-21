@@ -1,6 +1,6 @@
 """Put products from the purchasing sheet into Odoo: products, photos, vendor prices, kits, packagings.
 
-Two stages, as in ROADMAP.md ("Writing safely"):
+Two stages, as in docs/roadmap.md ("Writing safely"):
 
 1. ``plan_upload`` only reads Odoo. Every step says ``create``, ``exists`` or
    ``question`` (held back, with the reason). Nothing is written.
@@ -56,6 +56,19 @@ class StepKind(StrEnum):
     VENDOR_PRICE = "vendor_price"
     KIT_BOM = "kit_bom"
     PACKAGING = "packaging"
+    # Materials Mansa buys and sends to the factory (materials_odoo.py)
+    UOM = "uom"
+    VENDOR = "vendor"
+    MATERIAL = "material"
+    MATERIAL_PRICE = "material_price"
+    MATERIAL_PO = "material_po"
+    SUBCONTRACT_BOM = "subcontract_bom"
+    PART_PRICE = "part_price"  # a kit's part bought from the factory, at its share
+    PRODUCT_COST = "product_cost"
+    # The order and its shipment (shipment.py)
+    PURCHASE_ORDER = "purchase_order"
+    PO_ARRIVAL = "po_arrival"
+    LANDED_COST = "landed_cost"
 
 
 class Status(StrEnum):

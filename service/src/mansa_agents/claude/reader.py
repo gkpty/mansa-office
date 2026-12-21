@@ -10,11 +10,12 @@ from typing import Literal
 import anthropic
 from anthropic.types.beta import BetaContentBlockParam, BetaMessageParam
 
+from ..files.images import media_type
 from .schemas import PurchaseOrderExtraction
 
 logger = logging.getLogger(__name__)
 
-FileKind = Literal["pdf", "xlsx"]
+FileKind = Literal["pdf", "xlsx", "csv", "image"]
 
 INSTRUCTIONS = """\
 You are reading a document from a furniture order between Mansa Furniture and \
@@ -60,6 +61,44 @@ class RefusedError(Exception):
     pass
 
 
+def content_blocks(
+    kind: FileKind, content: bytes | str, filename: str, *, ask: str
+) -> list[BetaContentBlockParam]:
+    """The file as Claude reads it: a PDF, a photo, or a workbook already turned into text."""
+    if kind in ("xlsx", "csv"):
+        assert isinstance(content, str)
+        source = "Excel" if kind == "xlsx" else "CSV"
+        return [
+            {
+                "type": "text",
+                "text": f"Document from the {source} file {filename!r}, one line per row:"
+                f"\n\n{content}",
+            }
+        ]
+    assert isinstance(content, bytes)
+    data = base64.standard_b64encode(content).decode("ascii")
+    if kind == "image":
+        return [
+            {"type": "text", "text": f"Photo {filename!r}:"},
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": media_type(content), "data": data},
+            },
+            {
+                "type": "text",
+                "text": f"{ask} It is a photo: read only what is legible, and say in notes what is not.",
+            },
+        ]
+    return [
+        {
+            "type": "document",
+            "source": {"type": "base64", "media_type": "application/pdf", "data": data},
+            "title": filename,
+        },
+        {"type": "text", "text": ask},
+    ]
+
+
 async def read_purchase_order(
     client: anthropic.AsyncAnthropic,
     *,
@@ -69,29 +108,7 @@ async def read_purchase_order(
     filename: str,
 ) -> ReadResult:
     """content is the PDF bytes, or the workbook already turned into text."""
-    blocks: list[BetaContentBlockParam] = []
-    if kind == "pdf":
-        assert isinstance(content, bytes)
-        blocks.append(
-            {
-                "type": "document",
-                "source": {
-                    "type": "base64",
-                    "media_type": "application/pdf",
-                    "data": base64.standard_b64encode(content).decode("ascii"),
-                },
-                "title": filename,
-            }
-        )
-        blocks.append({"type": "text", "text": "Read this order document."})
-    else:
-        assert isinstance(content, str)
-        blocks.append(
-            {
-                "type": "text",
-                "text": f"Order document from the Excel file {filename!r}, one line per row:\n\n{content}",
-            }
-        )
+    blocks = content_blocks(kind, content, filename, ask="Read this order document.")
 
     messages: list[BetaMessageParam] = [{"role": "user", "content": blocks}]
     response = await client.beta.messages.parse(

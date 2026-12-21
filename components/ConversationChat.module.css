@@ -89,11 +89,31 @@
 }
 
 .file {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 9px;
   border: 1.5px solid currentColor;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
+}
+
+.removeFile {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.removeFile:hover,
+.removeFile:focus-visible {
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
 .typing {
@@ -327,6 +347,7 @@
 
 .row {
   display: flex;
+  align-items: flex-end;
   gap: 8px;
 }
 
@@ -364,8 +385,13 @@
 .input {
   flex: 1;
   min-width: 0;
-  height: 48px;
-  padding: 0 14px;
+  min-height: 48px;
+  max-height: 200px;
+  padding: 11px 14px;
+  field-sizing: content;
+  resize: none;
+  font-family: inherit;
+  line-height: 1.4;
   border: 2px solid var(--espresso);
   border-radius: 12px;
   background: #fff;
@@ -402,4 +428,68 @@
   color: #6b5a4f;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
+}
+
+.questions {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.question {
+  display: grid;
+  gap: 6px;
+}
+
+.answerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.yesNo {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.yesNo button {
+  min-width: 52px;
+  height: 34px;
+  padding: 0 12px;
+  border: 2px solid var(--espresso);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.yesNo button[aria-pressed="true"] {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #fff;
+}
+
+.yesNo button:focus-visible,
+.comment:focus-visible {
+  outline: 3px solid var(--deep-teal);
+  outline-offset: 1px;
+}
+
+.comment {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1.5px solid color-mix(in srgb, var(--espresso) 45%, transparent);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.comment[data-wanted="true"] {
+  border-color: var(--espresso);
 }

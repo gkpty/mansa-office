@@ -28,6 +28,12 @@ class FakeOdoo:
         self.notes: list[tuple[str, int, str]] = []
         self._next = 100
 
+    fields: dict[str, tuple[str, ...]] = {
+        "purchase.order": ("partner_id", "partner_ref", "picking_type_id", "dest_address_id"),
+        "purchase.order.line": ("product_id", "product_qty", "price_unit", "product_uom_id"),
+        "product.supplierinfo": ("partner_id", "product_tmpl_id", "price", "product_uom_id"),
+    }
+
     def add(self, model: str, **values: Any) -> int:
         self._next += 1
         self.records[model].append({"id": self._next, **values})
@@ -76,20 +82,33 @@ class FakeOdoo:
         context: dict[str, Any] | None = None,
         **params: Any,
     ) -> Any:
+        if method == "fields_get":
+            # Field names as in Odoo 19; tests may set self.fields to drop some.
+            return {name: {"type": "char"} for name in self.fields.get(model, ())}
         if method == "create":
             new_ids = []
             for values in params["vals_list"]:
                 self.creates.append((model, values))
-                new_id = self.add(model, **values)
+                defaults = {  # what Odoo fills in on these
+                    "purchase.order": {
+                        "name": f"P{self._next + 1:05d}",
+                        "state": "draft",
+                        "amount_total": 0.0,
+                    },
+                    "stock.landed.cost": {"name": f"LC/{self._next + 1:05d}", "state": "draft"},
+                }.get(model, {})
+                new_id = self.add(model, **{**defaults, **values})
                 new_ids.append(new_id)
                 if model == "product.template":
                     # Odoo makes the single variant along with the template.
-                    self.add(
+                    variant = self.add(
                         "product.product",
                         product_tmpl_id=new_id,
                         default_code=values.get("default_code"),
                         barcode=values.get("barcode") or None,
                     )
+                    template = next(r for r in self.records[model] if r["id"] == new_id)
+                    template["product_variant_id"] = [variant, values.get("name")]
             return new_ids
         if method == "write":
             assert ids
@@ -98,10 +117,18 @@ class FakeOdoo:
                     for key, value in params["vals"].items():
                         if isinstance(value, list) and value and isinstance(value[0], list):
                             current = list(record.get(key) or [])
-                            for command in value:  # only (4, id): link
-                                assert command[0] == 4
-                                if command[1] not in current:
-                                    current.append(command[1])
+                            for command in value:
+                                if command[0] == 4:  # link
+                                    if command[1] not in current:
+                                        current.append(command[1])
+                                elif command[0] == 5:  # unlink all
+                                    current = []
+                                elif command[0] == 6:  # replace
+                                    current = list(command[2])
+                                elif command[0] == 0:  # create, kept as values
+                                    current.append(command[2])
+                                else:
+                                    raise NotImplementedError(command)
                             record[key] = current
                         else:
                             record[key] = value

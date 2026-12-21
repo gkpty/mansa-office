@@ -15,7 +15,7 @@ import difflib
 import itertools
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ..claude.schemas import OrderLine, PurchaseOrderExtraction
@@ -76,6 +76,7 @@ class Fix:
     current: str
     proposed: str | None
     reason: str
+    tab: str = "products"  # the purchasing sheet's tab the cell is on
 
     @property
     def is_question(self) -> bool:
@@ -122,6 +123,7 @@ class DocumentLine:
     size_mm: tuple[float, float, float] | None
     unit_price: float | None
     text: str
+    quantity: float | None = None
 
 
 def _norm(text: str) -> str:
@@ -671,6 +673,7 @@ def document_lines(
             size_mm=size_mm(ln.size, ln.size_unit),
             unit_price=ln.unit_cost,
             text=" ".join(filter(None, [ln.vendor_code, ln.name, ln.description])),
+            quantity=ln.quantity,
         )
     return out
 
@@ -694,8 +697,20 @@ def merge_fixes(rule_fixes: Sequence[Fix], typo_fixes: Sequence[Fix]) -> list[Fi
     return [*rule_fixes, *(f for f in typo_fixes if (f.row, f.column) not in taken)]
 
 
-def fabric_fixes(rows: Sequence[SheetRow], costing: FabricCosting) -> list[Fix]:
-    """The sheet's fabric amount, fabric cost and Product Cost against the worked-out costing."""
+UNIT_WORD = {"m": "metre", "m2": "m²", "sqf": "ft²", "yd": "yard"}
+
+
+def fabric_fixes(
+    rows: Sequence[SheetRow],
+    costing: FabricCosting,
+    widths: Mapping[str, float] | None = None,
+) -> list[Fix]:
+    """The sheet's fabric amount, fabric cost and Product Cost against the worked-out costing.
+
+    The sheet keeps fabric in roll metres and its cost per metre, as the factory
+    and the vendors give them; leather in ft². A fabric costed in m² is turned
+    back into metres with its roll width (``widths``, by material sku).
+    """
     out: list[Fix] = []
     by_sku = {row.sku: row for row in rows}
     for p in costing.products:
@@ -703,11 +718,19 @@ def fabric_fixes(rows: Sequence[SheetRow], costing: FabricCosting) -> list[Fix]:
         if row is None:
             continue
         source = "the factory's consumption figure"
-        if abs((_money(row.get("fabric amount")) or 0) - p.per_piece) > 1e-6:
+        per_piece, landed_per_unit, unit = p.per_piece, p.landed_per_unit, p.unit
+        width = (widths or {}).get(p.fabric)
+        if p.unit == "m2" and width:
+            per_piece, landed_per_unit, unit = per_piece / width, landed_per_unit * width, "m"
+            source += f", in metres of its {width:.2f} m roll"
+        # Written to three decimals, and compared at that precision: a value
+        # written earlier is not proposed again.
+        amount = round(per_piece, 3)
+        if abs((_money(row.get("fabric amount")) or 0) - amount) > 0.0005:
             out.append(
-                _fix("fabric_amount", row, "fabric amount", f"{p.per_piece:g}", f"From {source}.")
+                _fix("fabric_amount", row, "fabric amount", f"{amount:g}", f"From {source}.")
             )
-        landed = round(p.landed_per_unit, 2)
+        landed = round(landed_per_unit, 2)
         if abs((_money(row.get("fabric cost")) or 0) - landed) > MONEY_TOLERANCE:
             out.append(
                 _fix(
@@ -715,7 +738,8 @@ def fabric_fixes(rows: Sequence[SheetRow], costing: FabricCosting) -> list[Fix]:
                     row,
                     "fabric cost",
                     f"${landed:,.2f}",
-                    f"Landed cost per {p.unit} of {p.fabric}: price, shipping and duties.",
+                    f"Landed cost per {UNIT_WORD.get(unit, unit)} of {p.fabric}: price, "
+                    "shipping and duties.",
                 )
             )
         if _flag(row.get("External fabric")) is not True:

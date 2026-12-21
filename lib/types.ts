@@ -67,10 +67,29 @@ export interface SheetFix {
   proposed: string | null;
   reason: string;
   question: boolean;
+  /** The sheet tab the cell is on; products when absent. */
+  tab?: string;
 }
 
 export interface PlanStep {
-  kind: "product" | "photo" | "part" | "vendor_price" | "kit_bom" | "packaging";
+  kind:
+    | "product"
+    | "photo"
+    | "part"
+    | "vendor_price"
+    | "kit_bom"
+    | "packaging"
+    | "uom"
+    | "vendor"
+    | "material"
+    | "material_price"
+    | "material_po"
+    | "subcontract_bom"
+    | "part_price"
+    | "product_cost"
+    | "purchase_order"
+    | "po_arrival"
+    | "landed_cost";
   sku: string;
   status: "create" | "update" | "exists" | "question";
   summary: string;
@@ -86,7 +105,128 @@ export type ConversationCard =
       questions: string[];
       steps: PlanStep[];
       run?: string;
+      /** What the button does: the products plan or the materials plan. */
+      action?:
+        | "confirm_odoo"
+        | "confirm_materials"
+        | "confirm_po"
+        | "confirm_landed"
+        | "confirm_arrival";
+    }
+  | {
+      type: "materials";
+      open: boolean;
+      materials: MaterialCost[];
+      products: MaterialProductCost[];
+      questions: string[];
+      problems: string[];
+      /** Documents in another currency, each with the rate used on its date. */
+      conversions?: string[];
+    }
+  | {
+      type: "photo_sort";
+      open: boolean;
+      items: PhotoSortItem[];
+      accepted?: string[];
+    }
+  | {
+      type: "landed_inputs";
+      open: boolean;
+      values: LandedInputs;
+      /** Kinds of cost a quotation already covers. */
+      quoted: string[];
+    }
+  | {
+      type: "landed_costs";
+      kind: "estimate" | "actual";
+      goods: number;
+      total: number;
+      percent: number | null;
+      lines: LandedCostLine[];
+      by_type: {
+        type: string;
+        label: string;
+        amount: number;
+        estimate: number | null;
+      }[];
+      products: {
+        sku: string;
+        quantity: number;
+        unit_price: number;
+        landed_unit: number;
+      }[];
+      missing: string[];
     };
+
+/** A photo from the folder Gabriel shared, and the product Pablo thinks it shows. */
+export interface PhotoSortItem {
+  file_id: string;
+  name: string;
+  sku: string | null;
+  /** "file name", "folder name", or what Claude saw in it. */
+  how: string;
+}
+
+/** The landed-cost estimate's inputs: rates in percent, amounts in USD. */
+export interface LandedInputs {
+  duty_percent: number | null;
+  import_tax_percent: number | null;
+  local_transport: number | null;
+  customs: number | null;
+  handling: number | null;
+  other: number | null;
+}
+
+export interface LandedCostLine {
+  cost_type: string;
+  label: string;
+  description: string;
+  amount_usd: number;
+  source: string;
+  actual: boolean;
+  original: string;
+}
+
+/** One fabric or leather Mansa bought for an order: how its landed cost is built. */
+export interface MaterialCost {
+  sku: string;
+  name: string;
+  kind: "fabric" | "leather";
+  vendor: string;
+  vendor_code: string;
+  /** The invoice lines, in the vendor's units. */
+  bought: string;
+  /** Stock unit: m² for fabric, ft² for leather. */
+  unit: string;
+  stock_qty: number;
+  width: number | null;
+  width_assumed: boolean;
+  price: number | null;
+  shipping: number | null;
+  charges: number | null;
+  landed: number | null;
+  consumption: string;
+  used: number;
+  leftover: number;
+  leftover_value: number;
+  /** Leftover charged to the products that use it. */
+  absorb: boolean;
+  /** All that was sent went into the pieces (Gabriel said so, or short by a little). */
+  all_used?: boolean;
+  sure: boolean;
+  reason: string;
+  products: string[];
+}
+
+export interface MaterialProductCost {
+  sku: string;
+  material: string;
+  factory_cost: number | null;
+  per_piece: number | null;
+  unit: string;
+  material_cost: number | null;
+  total: number | null;
+}
 
 export interface ConversationMessage {
   id: string;
@@ -109,6 +249,27 @@ export interface Conversation {
 
 /** POST /api/agents/[id]/conversations/[cid]/actions request body. */
 export interface ConversationAction {
-  type: "apply_fixes" | "continue" | "confirm_odoo";
+  type:
+    | "apply_fixes"
+    | "continue"
+    | "confirm_odoo"
+    | "materials_answer"
+    | "materials_recost"
+    | "materials_confirm"
+    | "confirm_materials"
+    | "confirm_po"
+    | "confirm_landed"
+    | "confirm_arrival"
+    | "landed_estimate"
+    | "confirm_photos";
   accepted?: string[];
+  values?: Partial<Record<keyof LandedInputs, number | null>>;
+  answers?: QuestionAnswer[];
+}
+
+/** Gabriel's answer to one of the agent's questions. */
+export interface QuestionAnswer {
+  question: string;
+  answer: "yes" | "no" | null;
+  comment: string;
 }

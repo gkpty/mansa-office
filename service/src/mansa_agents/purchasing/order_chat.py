@@ -29,9 +29,11 @@ import anthropic
 from ..claude.reader import read_purchase_order
 from ..claude.schemas import PurchaseOrderExtraction
 from ..claude.typos import find_typos
-from ..files.excel import workbook_to_text
-from ..google_drive import DriveError, Photo, ProductPhotos
-from .intake import file_kind
+from ..exchange_rates import ExchangeRates
+from ..files.images import optimise_photo
+from ..google_drive import DriveError, Photo, ProductPhotos, folder_id_from
+from . import materials_chat, photo_sort, shipment_chat
+from .intake import file_content, file_kind
 from .odoo_upload import Odoo, Status, Step, StepKind, UploadPlan, apply_plan, plan_upload
 from .plan import arithmetic_questions, check_arithmetic
 from .purchasing_sheet import PurchasingSheet, SheetData, Supplier
@@ -60,6 +62,22 @@ class Stage(StrEnum):
     SHEET_REVIEW = "sheet_review"
     ODOO_REVIEW = "odoo_review"
     EXTERNAL_MATERIALS = "external_materials"
+    MATERIALS_REVIEW = "materials_review"
+    MATERIALS_SHEET = "materials_sheet"
+    MATERIALS_ODOO = "materials_odoo"
+    DONE = "done"  # products and materials done; the purchase order comes next
+    PURCHASE_ORDER = "purchase_order"
+    LANDED_ESTIMATE = "landed_estimate"
+    SHIPMENT = "shipment"
+
+
+MATERIAL_STAGES = (
+    Stage.EXTERNAL_MATERIALS,
+    Stage.MATERIALS_REVIEW,
+    Stage.MATERIALS_SHEET,
+    Stage.MATERIALS_ODOO,
+)
+SHIPMENT_STAGES = (Stage.PURCHASE_ORDER, Stage.LANDED_ESTIMATE, Stage.SHIPMENT)
 
 
 def now() -> str:
@@ -99,6 +117,7 @@ class Tools:
     odoo: Callable[[], Awaitable[Odoo]]  # opens a connection; the caller closes nothing
     odoo_url: str
     photos: ProductPhotos | None = None  # None: Google Drive is not set up
+    rates: ExchangeRates | None = None  # None: documents in another currency are held
 
 
 # Fixes -------------------------------------------------------------------------------
@@ -121,10 +140,11 @@ def fix_card(fixes: list[Fix]) -> dict[str, Any]:
     }
 
 
-def plan_card(plan: UploadPlan) -> dict[str, Any]:
+def plan_card(plan: UploadPlan, *, action: str = "confirm_odoo") -> dict[str, Any]:
     return {
         "type": "odoo_plan",
         "open": True,
+        "action": action,
         "counts": {s.value: len(plan.by_status(s)) for s in Status},
         "questions": plan.questions,
         "steps": [
@@ -165,7 +185,12 @@ def find_supplier(text: str, suppliers: dict[str, Supplier]) -> Supplier | None:
     return named[0] if len(named) == 1 else None
 
 
-async def on_text(state: dict[str, Any], text: str, tools: Tools) -> list[dict[str, Any]]:
+async def on_text(
+    state: dict[str, Any],
+    text: str,
+    tools: Tools,
+    messages: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """A typed message. Files come through ``on_files``; card buttons through ``on_action``."""
     stage = state.get("stage", Stage.START)
     if stage != Stage.START and re.search(
@@ -185,16 +210,26 @@ async def on_text(state: dict[str, Any], text: str, tools: Tools) -> list[dict[s
             message(
                 f"Great, an order from {supplier.name} ({supplier.id}, {supplier.company}). "
                 "Please hand me the proforma invoice and any reference files you have, such "
-                "as the container loading list or the order sheet. PDF or Excel."
+                "as the container loading list or the order sheet. PDF, Excel, CSV, JPEG or PNG."
             )
         ]
+    if (folder := folder_id_from(text)) and state.get("order_skus"):
+        return await _propose_photos(state, folder, tools)
     if (
-        stage in (Stage.ODOO_REVIEW, Stage.EXTERNAL_MATERIALS)
-        and state.get("supplier")
-        and re.search(r"\b(photos?|pictures?|images?|odoo)\b", text, re.IGNORECASE)
+        stage in (Stage.ODOO_REVIEW, Stage.EXTERNAL_MATERIALS, Stage.DONE)
+        and state.get("created") is not None
+        and re.search(r"\b(photos?|pictures?|images?)\b", text, re.IGNORECASE)
     ):
         # Check Odoo again: what is missing, photos included, goes on a new list.
         return await _plan_odoo(state, tools)
+    if stage in MATERIAL_STAGES:
+        return await _then_order(
+            state, tools, await materials_chat.on_text(state, text, tools, messages or [])
+        )
+    if stage in SHIPMENT_STAGES:
+        return await shipment_chat.on_text(state, text, tools)
+    if stage == Stage.DONE:
+        return await shipment_chat.start(state, tools)
     if stage == Stage.AWAITING_FILES:
         return [message("Attach the proforma invoice and any reference files with the paperclip.")]
     if stage == Stage.SHEET_REVIEW:
@@ -210,15 +245,27 @@ async def on_text(state: dict[str, Any], text: str, tools: Tools) -> list[dict[s
 
 
 async def on_files(
-    state: dict[str, Any], files: list[tuple[str, bytes]], tools: Tools
+    state: dict[str, Any],
+    files: list[tuple[str, bytes]],
+    tools: Tools,
+    messages: list[dict[str, Any]] | None = None,
+    text: str = "",
 ) -> list[dict[str, Any]]:
     """Read the documents, line them up with the sheet and list what needs fixing."""
+    if state.get("stage") in MATERIAL_STAGES:
+        return await _then_order(
+            state, tools, await materials_chat.on_files(state, files, tools, messages or [], text)
+        )
+    if state.get("stage") in (*SHIPMENT_STAGES, Stage.DONE):
+        if state.get("stage") == Stage.DONE:
+            return await shipment_chat.start(state, tools)
+        return await shipment_chat.on_files(state, files, tools)
     if state.get("stage") not in (Stage.AWAITING_FILES, Stage.SHEET_REVIEW):
         return [message("Tell me first which supplier the order is for.")]
 
     async def read(filename: str, data: bytes) -> PurchaseOrderExtraction:
         kind = file_kind(filename)
-        content: bytes | str = data if kind == "pdf" else workbook_to_text(data)
+        content = file_content(kind, data)
         result = await read_purchase_order(
             tools.claude, model=tools.model, kind=kind, content=content, filename=filename
         )
@@ -314,6 +361,14 @@ def _fixes_message(fixes: list[Fix]) -> dict[str, Any]:
 async def on_action(
     state: dict[str, Any], messages: list[dict[str, Any]], action: dict[str, Any], tools: Tools
 ) -> list[dict[str, Any]]:
+    if action.get("type") == "confirm_photos" and state.get("photo_sort"):
+        return await _file_photos(state, messages, set(action.get("accepted", [])), tools)
+    handled = await materials_chat.on_action(state, messages, action, tools)
+    if handled is not None:
+        return await _then_order(state, tools, handled)
+    handled = await shipment_chat.on_action(state, messages, action, tools)
+    if handled is not None:
+        return handled
     kind = action.get("type")
     stage = state.get("stage")
     if kind == "apply_fixes" and stage == Stage.SHEET_REVIEW:
@@ -347,6 +402,15 @@ async def _apply_fixes(
         close_cards(messages, "fixes")
         return reply + await _plan_odoo(state, tools)
     return reply + again[-1:]
+
+
+async def _then_order(
+    state: dict[str, Any], tools: Tools, replies: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Once the materials step is done, go straight on to the purchase order."""
+    if state.get("stage") == Stage.DONE and not state.get("po"):
+        return replies + await shipment_chat.start(state, tools)
+    return replies
 
 
 def _order_rows(state: dict[str, Any], data: SheetData) -> list[SheetRow]:
@@ -438,7 +502,7 @@ async def _create_in_odoo(
         await tools.odoo(),
         plan,
         run_id=run_id,
-        photo_bytes=tools.photos.download if tools.photos else None,
+        photo_bytes=_optimised(tools.photos) if tools.photos else None,
     )
     close_cards(messages, "odoo_plan", run=run_id)
     created = [s for s in done if s.status == Status.CREATE and s.odoo_id]
@@ -447,7 +511,7 @@ async def _create_in_odoo(
     photos = [s for s in created if s.kind == StepKind.PHOTO]
     held = plan.by_status(Status.QUESTION) + [s for s in done if s.status == Status.QUESTION]
     first_time = not state.get("created")
-    state["stage"] = Stage.EXTERNAL_MATERIALS
+    state["stage"] = state.pop("return_stage", Stage.EXTERNAL_MATERIALS)
     state.setdefault("created", []).extend(
         {"sku": s.sku, "kind": s.kind.value, "id": s.odoo_id}
         for s in created
@@ -474,12 +538,101 @@ async def _create_in_odoo(
     drive = _drive_problem(plan)
     if drive:
         lines.append(f"No photos added: {drive}")
+    no_folder = [
+        s.sku
+        for s in held
+        if s.kind == StepKind.PHOTO and s.note.startswith(("no folder", "no photos", "no image"))
+    ]
+    if no_folder and not drive:
+        lines.append(
+            f"{len(no_folder)} product(s) have no photos in Drive yet. If you have them, "
+            "put them in one Drive folder, mixed is fine, share it with me as Editor and "
+            "paste its link here: I'll sort them into each SKU's folder, optimise them and "
+            "add them to the products."
+        )
     held = [s for s in held if not (drive and s.kind == StepKind.PHOTO and s.note == drive)]
     if held:
         lines.append("Held back: " + "; ".join(f"{s.kind} {s.sku} ({s.note})" for s in held))
     reply = [message("\n".join(lines))]
     if first_time:
         reply.append(_external_materials_question(rows))
+    return reply
+
+
+def _optimised(photos: ProductPhotos) -> Callable[[Photo], Awaitable[bytes]]:
+    """Photos go to Odoo optimised, whether or not Drive has a finished copy."""
+
+    async def download(photo: Photo) -> bytes:
+        data = await photos.download(photo)
+        try:
+            return await asyncio.to_thread(optimise_photo, data)
+        except ValueError:
+            return data
+
+    return download
+
+
+async def _propose_photos(state: dict[str, Any], folder: str, tools: Tools) -> list[dict[str, Any]]:
+    if tools.photos is None:
+        return [message("Google Drive is not set up for me (PRODUCTS_DRIVE_FOLDER_ID).")]
+    data = await tools.sheet.load()
+    products = [photo_sort.Product.from_row(r) for r in _order_rows(state, data)]
+    try:
+        items = await photo_sort.propose(
+            tools.photos.drive, tools.claude, tools.model, folder, products
+        )
+    except DriveError as e:
+        return [
+            message(
+                f"I can't open that folder ({e}). Share it with {tools.photos.drive.account} "
+                "as Editor and send the link again."
+            )
+        ]
+    if not items:
+        return [message("That folder has no JPEG or PNG photos.")]
+    state["photo_sort"] = {"folder": folder, "items": [asdict(i) for i in items]}
+    known = [i for i in items if i.sku]
+    skus = {i.sku for i in known}
+    missing = [p.sku for p in products if p.sku not in skus]
+    text = (
+        f"I found {len(items)} photo(s): {len(known)} for {len(skus)} product(s)"
+        + (f", and {len(items) - len(known)} I can't place" if len(known) < len(items) else "")
+        + ". Untick any that are wrong and press File photos: each goes to its SKU folder "
+        "(the original in og-photos, an optimised copy in photos)."
+    )
+    if missing:
+        text += f" No photo for: {', '.join(missing[:12])}{'…' if len(missing) > 12 else ''}."
+    return [message(text, card=photo_sort.sort_card(items))]
+
+
+async def _file_photos(
+    state: dict[str, Any], messages: list[dict[str, Any]], accepted: set[str], tools: Tools
+) -> list[dict[str, Any]]:
+    assert tools.photos is not None
+    supplier = Supplier(**state["supplier"])
+    folder = await tools.photos.supplier_folder(supplier.id)
+    if folder is None:
+        return [message(f"There is no {supplier.id} folder in products; make it and try again.")]
+    items = [
+        photo_sort.SortItem(**i)
+        for i in state.pop("photo_sort")["items"]
+        if i["file_id"] in accepted and i["sku"]
+    ]
+    filed = await photo_sort.file_photos(tools.photos.drive, folder, items)
+    close_cards(messages, "photo_sort", accepted=sorted(accepted))
+    tools.photos = ProductPhotos(tools.photos.drive, tools.photos.root)  # read the folders again
+    lines = [
+        f"Filed {sum(filed.skus.values())} photo(s) for {len(filed.skus)} product(s) in "
+        f"products/{supplier.id}, {filed.optimised} optimised copies made."
+    ]
+    lines += [f"• {p}" for p in filed.problems[:8]]
+    reply = [message("\n".join(lines))]
+    if state.get("created") is not None:
+        if state.get("stage") != Stage.ODOO_REVIEW:
+            state["return_stage"] = state.get("stage")
+        reply += await _plan_odoo(state, tools)
+    else:
+        reply.append(message("I'll add them to the products when I create them in Odoo."))
     return reply
 
 
@@ -499,10 +652,9 @@ def _external_materials_question(rows: list[SheetRow]) -> dict[str, Any]:
     if unknown:
         text.append("It doesn't say for: " + ", ".join(unknown) + ".")
     text.append(
-        "For each external fabric I'll need the factory's consumption per piece, the fabric "
-        "supplier's order (amount sent and cost), the fabric's shipping and its import duties. "
-        "Building those costs into Odoo, then the draft purchase order and its landed costs, "
-        "are the next steps I'm being built for."
+        "If so, attach the factory's consumption list (material per piece), the material "
+        "invoices, and their shipping and import duties bills. I'll work out what each "
+        "product really costs. If not, just say no."
     )
     return message(" ".join(text))
 

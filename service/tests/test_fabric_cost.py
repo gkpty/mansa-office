@@ -125,3 +125,18 @@ def test_leftover_is_spread_only_for_the_fabrics_named() -> None:
     landed = 7.15 + 370 / 231.203
     assert costing.cost_of("sofa-a") == round(2.5 * landed, 2)
     assert costing.cost_of("sofa-b") == round(15.5 / 6 * landed, 2)
+
+
+def test_a_rounded_amount_written_before_is_not_proposed_again() -> None:
+    d = json.loads((Path(__file__).parent / "fixtures/pma_order_3/sheet_rows.json").read_text())
+    rows = rows_from_values(d["products"]["header"], d["products"]["rows"], first_row=696)
+    anna = "stool-anna-counter-walnut-tllro-rst"
+    shipment = FabricShipment("Fabric vendor", [FabricLine("tllro-rst", "m", 18.0, {"S4": 15})])
+    costing = cost_fabrics(
+        [shipment], [Consumption(anna, "tllro-rst", 3.8966667, "m")], {anna: 3}, factory="S4"
+    )
+    [amount] = [f for f in fabric_fixes(rows, costing) if f.column == "fabric amount"]
+    assert amount.proposed == "3.897"
+    row = next(r for r in rows if r.sku == anna)
+    row.cells["fabric amount"] = "3.89667"  # as written before
+    assert not [f for f in fabric_fixes(rows, costing) if f.column == "fabric amount"]

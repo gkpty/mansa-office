@@ -6,10 +6,14 @@ map columns and point back at the exact rows it read.
 
 from __future__ import annotations
 
+import csv
+import io
+import unicodedata
 from datetime import date, datetime
 from io import BytesIO
 from typing import Any
 
+import charset_normalizer
 from openpyxl import load_workbook
 
 
@@ -46,3 +50,45 @@ def workbook_to_text(data: bytes, *, max_rows_per_sheet: int = 2000) -> str:
     if not parts:
         raise ValueError("The workbook has no data.")
     return "\n\n".join(parts)
+
+
+# Where Mansa's suppliers are: China, Taiwan, Vietnam, Europe; and UTF-16 exports.
+CSV_ENCODINGS = ("gb18030", "big5", "cp1258", "cp1252", "utf_16")
+
+
+def decode_csv(data: bytes) -> str:
+    """UTF-8 when it is (with or without a byte-order mark); otherwise the encoding
+    the bytes look like: GBK from a Chinese supplier, Windows-1252 from a European
+    one. Plain decoding attempts can't tell those two apart."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        best = charset_normalizer.from_bytes(data, cp_isolation=list(CSV_ENCODINGS)).best()
+        text = data.decode("cp1252", errors="replace") if best is None else str(best)
+    # Windows-1258 (Vietnamese) keeps accents as separate marks: join them up.
+    return unicodedata.normalize("NFC", text)
+
+
+def csv_to_text(data: bytes, *, max_rows: int = 2000) -> str:
+    """A CSV file as the same row-numbered, tab-separated text as a workbook sheet."""
+    text = decode_csv(data)
+    if "\x00" in text:
+        raise ValueError("That file is not a text CSV.")
+    sample = text[:20000]
+    try:
+        dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    rows: list[str] = []
+    for index, row in enumerate(csv.reader(io.StringIO(text), dialect), start=1):
+        cells = [c.replace("\t", " ").replace("\n", " ").strip() for c in row]
+        while cells and not cells[-1]:
+            cells.pop()
+        if not cells:
+            continue
+        if len(rows) >= max_rows:
+            raise ValueError(f"The CSV has more than {max_rows} rows; split the file.")
+        rows.append(f"{index}\t" + "\t".join(cells))
+    if not rows:
+        raise ValueError("The CSV file is empty.")
+    return "row\tcells…\n" + "\n".join(rows)

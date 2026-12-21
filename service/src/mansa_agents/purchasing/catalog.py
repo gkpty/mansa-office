@@ -38,6 +38,9 @@ class KitPart:
     name: str
     package_dimensions: str | None
     qty: int
+    # Share of the kit's fabric in this part, from the optional "fabric share"
+    # column (1, 0.6 or 60%); None when blank: the fabric is split like the price.
+    fabric_share: float | None = None
 
 
 def _cell(row: Sequence[str], index: dict[str, int], header: str) -> str:
@@ -55,6 +58,15 @@ def _number(value: str) -> float | None:
         return float(cleaned) if cleaned else None
     except ValueError:
         return None
+
+
+def _share(value: str) -> float | None:
+    """'60%', '0.6' or '1' as a fraction; blank or unreadable is None."""
+    percent = value.strip().endswith("%")
+    n = _number(value.replace("%", ""))
+    if n is None or n < 0:
+        return None
+    return n / 100 if percent or n > 1 else n
 
 
 def _count(value: str, default: int = 1) -> int:
@@ -116,6 +128,7 @@ def parts_from_rows(header: Sequence[str], rows: Sequence[Sequence[str]]) -> lis
                 name=_cell(row, ix, "Name") or part,
                 package_dimensions=_text(_cell(row, ix, "package dimensions")),
                 qty=_count(_cell(row, ix, "qty per kit")),
+                fabric_share=_share(_cell(row, ix, "fabric share")),
             )
         )
     return parts

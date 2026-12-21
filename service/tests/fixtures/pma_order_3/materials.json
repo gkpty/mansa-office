@@ -1,0 +1,406 @@
+{
+ "docs": [
+  {
+   "filename": "consumption.xlsx",
+   "document": {
+    "kind": "consumption",
+    "vendor": null,
+    "number": "PI002433",
+    "date": null,
+    "currency": null,
+    "ship_to": null,
+    "refers_to": [
+     "Order 3",
+     "TORUS"
+    ],
+    "lines": [],
+    "charges": [],
+    "consumption": [
+     {
+      "item_code": "PMA420171 F1",
+      "item_name": "Jogel Dining Chair",
+      "material": "Genus #4350 leather",
+      "supplied_by": "PMA",
+      "pieces": 12.0,
+      "fabric_per_piece": 0.33,
+      "fabric_unit": "M",
+      "leather_per_piece": 6.6000000000000005,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA432048",
+      "item_name": "Anna Counter stool",
+      "material": "QBH VL-26083 Fabric",
+      "supplied_by": "Mansa",
+      "pieces": 12.0,
+      "fabric_per_piece": 1.1,
+      "fabric_unit": "M",
+      "leather_per_piece": 12.100000000000001,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420125",
+      "item_name": "Shibuya Stainless lounge chair",
+      "material": "Genus #4271 leather",
+      "supplied_by": "PMA",
+      "pieces": 8.0,
+      "fabric_per_piece": 2.75,
+      "fabric_unit": "M",
+      "leather_per_piece": 44.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420125",
+      "item_name": "Shibuya Stainless lounge chair",
+      "material": "Elmonordic leather",
+      "supplied_by": "Mansa",
+      "pieces": 4.0,
+      "fabric_per_piece": 2.75,
+      "fabric_unit": "M",
+      "leather_per_piece": 44.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA432057",
+      "item_name": "Caver stool",
+      "material": "JBL S25501-01 Fabric",
+      "supplied_by": "Mansa",
+      "pieces": 6.0,
+      "fabric_per_piece": 1.1,
+      "fabric_unit": "M",
+      "leather_per_piece": 10.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA432057",
+      "item_name": "Caver stool",
+      "material": "Zhili 6032-01",
+      "supplied_by": "Mansa",
+      "pieces": 6.0,
+      "fabric_per_piece": 1.1,
+      "fabric_unit": "M",
+      "leather_per_piece": 10.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420183",
+      "item_name": "Caver Lounge chair",
+      "material": "JBL S25501-01 Fabric",
+      "supplied_by": "Mansa",
+      "pieces": 6.0,
+      "fabric_per_piece": 4.51,
+      "fabric_unit": "M",
+      "leather_per_piece": 55.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420183",
+      "item_name": "Caver Lounge chair",
+      "material": "Zhili 6032-01",
+      "supplied_by": "Mansa",
+      "pieces": 6.0,
+      "fabric_per_piece": 4.51,
+      "fabric_unit": "M",
+      "leather_per_piece": 55.0,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420050",
+      "item_name": "Cabo lounge chair",
+      "material": "Genus #4271 leather",
+      "supplied_by": "PMA",
+      "pieces": 6.0,
+      "fabric_per_piece": 1.9800000000000004,
+      "fabric_unit": "M",
+      "leather_per_piece": 33.00000000000001,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA420050",
+      "item_name": "Cabo lounge chair",
+      "material": "QBH VW-26054-03 Fabric",
+      "supplied_by": "Mansa",
+      "pieces": 6.0,
+      "fabric_per_piece": 1.9800000000000004,
+      "fabric_unit": "M",
+      "leather_per_piece": 33.00000000000001,
+      "leather_unit": "SQF"
+     },
+     {
+      "item_code": "PMA940060",
+      "item_name": "Ciso King Upholstery Bedframe ( mattress 1930x2030",
+      "material": "QBH VL-24976-02 Fabric",
+      "supplied_by": "Mansa",
+      "pieces": 12.0,
+      "fabric_per_piece": 2.75,
+      "fabric_unit": "M",
+      "leather_per_piece": null,
+      "leather_unit": null
+     }
+    ],
+    "total": null,
+    "notes": [
+     "Issuer not explicitly stated; item codes suggest factory PMA. Customer: TORUS, PO Order 3.",
+     "Dates printed: PO confirm, deposit and launch date 2026-08-14; ETD 2026-10-30. No document date as such.",
+     "Most rows give both fabric and leather consumption regardless of whether the material is a fabric or leather; unclear which applies to each material.",
+     "Every row's PO description says 'customer will send fabric', yet some leathers are marked supplied by PMA.",
+     "Row 15 (Shibuya, Elmonordic leather) has an unexplained extra value 5.5 in the Remark column.",
+     "Row 20 (Cabo, Genus #4271 leather) has an unexplained extra value 33.66 in the Remark column.",
+     "Caver stool remark: 'We will use local leather for the straps.'",
+     "Caver Lounge chair remark: 'same version we quoted for Icon By Design'. Anna Counter stool remark: 'All wood without the metal fitting'.",
+     "Ciso King bedframe row has no leather consumption; package/PC printed as 3/1.",
+     "Consumption values contain floating-point artifacts (e.g. 6.6000000000000005), copied as printed."
+    ]
+   }
+  },
+  {
+   "filename": "haining-CZ26-0928.pdf",
+   "document": {
+    "kind": "material_invoice",
+    "vendor": "HAINING SHANGSHENG TEXTILE FOREIGN TRADE CO. LTD.",
+    "number": "CZ26-0928",
+    "date": "2026-09-28",
+    "currency": "USD",
+    "ship_to": "panama",
+    "refers_to": [],
+    "lines": [
+     {
+      "code": "6032-1#",
+      "description": "UPHOLSTERY FABRIC",
+      "quantity": 20.1,
+      "unit": "MTRS",
+      "unit_price": 13.01,
+      "line_total": 261.5,
+      "width": null
+     },
+     {
+      "code": null,
+      "description": "UPHOLSTERY FABRIC",
+      "quantity": 20.4,
+      "unit": "MTRS",
+      "unit_price": 13.01,
+      "line_total": 265.4,
+      "width": null
+     }
+    ],
+    "charges": [],
+    "consumption": [],
+    "total": 526.91,
+    "notes": [
+     "The second line has no article code printed; it likely continues 6032-1# (a second roll), but this is not stated.",
+     "The PO number field is blank.",
+     "The HS code is blank.",
+     "Prices are EXW, shipping from Shanghai, China to Panama; no freight is included.",
+     "The manufacturer is stated as HAINING CHENZE TEXTILE CO.,LTD.",
+     "The invoice is addressed to Mansa Furniture Inc, Mansa furniture bldg, 47th street Marbella, panama city, panama; no factory delivery address is given.",
+     "No roll width is stated."
+    ]
+   }
+  },
+  {
+   "filename": "elmo-2026036385.pdf",
+   "document": {
+    "kind": "material_invoice",
+    "vendor": "Elmo Sweden AB",
+    "number": "2026036385",
+    "date": "2026-10-08",
+    "currency": "USD",
+    "ship_to": "PMA Industrier (18008368), No. 20, Tan My 16 Street, Xom Den Hamlet, Tan Uyen Ward, Ho Chi Minh City, 00000 - HO CHI MINH CITY, Vietnam",
+    "refers_to": [
+     "Delivery nr. 4192600768",
+     "Order nr. 1192605736/2192606561",
+     "Our order 4192600768",
+     "3192607669"
+    ],
+    "lines": [
+     {
+      "code": "ELMONORDIC 44036",
+      "description": "ELMONORDIC 44036 I (product 2100126438, comm. code 41071291); sales price 73,00 per M2, disc. 20,00%, discount amount 138,70",
+      "quantity": 9.5,
+      "unit": "M2",
+      "unit_price": 58.4,
+      "line_total": 554.8,
+      "width": null
+     },
+     {
+      "code": "ELMONORDIC 46055",
+      "description": "ELMONORDIC 46055 I (product 2100126407, comm. code 41071291); sales price 73,00 per M2, disc. 20,00%, discount amount 137,97",
+      "quantity": 9.45,
+      "unit": "M2",
+      "unit_price": 58.4,
+      "line_total": 551.88,
+      "width": null
+     }
+    ],
+    "charges": [
+     {
+      "kind": "shipping",
+      "description": "INVOICED FREIGHT (8000000281), 1 ST",
+      "amount": 410.0
+     },
+     {
+      "kind": "other",
+      "description": "ROUNDING",
+      "amount": 0.32
+     }
+    ],
+    "consumption": [],
+    "total": 1517.0,
+    "notes": [
+     "Invoice number printed as 2026036385 in the header, but 3192607669 appears in the totals box and file name.",
+     "Net unit prices (58.40) are not printed; they follow from the gross price 73,00 less the 20% discount and match the line totals.",
+     "Net total 1.516,68 plus rounding 0,32 gives invoice total 1.517,00; amount due 1.517,00, payment in advance.",
+     "Hides column shows 0 for both leather lines.",
+     "Delivery terms DAP HO CHI MINH CITY; VAT 0,00 (export, tax-free Art.146 VAT Dir.)."
+    ]
+   }
+  }
+ ],
+ "matching": {
+  "materials": [
+   {
+    "material_sku": "tllro-rst",
+    "name": "Tallaro Rust",
+    "kind": "fabric",
+    "vendor": null,
+    "vendor_code": "QBH VL-26083",
+    "invoice_lines": [],
+    "uses": [
+     {
+      "sku": "stool-anna-counter-walnut-tllro-rst",
+      "consumption_line": 1
+     }
+    ],
+    "width_m": null,
+    "sure": true,
+    "reason": "Anna Counter stool PMA432048 is 'Tallaro Rust (customer will send)'. Consumption row 1 lists QBH VL-26083, supplied by Mansa, 12 pcs. No invoice was given."
+   },
+   {
+    "material_sku": "lthr-nord-pink",
+    "name": "Elmo Nordic Pink",
+    "kind": "leather",
+    "vendor": "Elmo Sweden AB",
+    "vendor_code": "ELMONORDIC 44036",
+    "invoice_lines": [
+     "2026036385#0"
+    ],
+    "uses": [
+     {
+      "sku": "lchr-shibuya-stl-brwn-lthr-nord-pink",
+      "consumption_line": 3
+     }
+    ],
+    "width_m": null,
+    "sure": false,
+    "reason": "Shibuya F4 is Elmonordic pink (customer will send). Row 3 covers 4 pcs of Elmonordic leather for pink and yellow. The Elmo invoice ships to PMA and has two colour codes, but nothing says which code is pink. 9.5 m2 covers about 8.2 m2 (2 x 44 sqf)."
+   },
+   {
+    "material_sku": "lthr-nord-ylw",
+    "name": "Elmo Nordic Yellow",
+    "kind": "leather",
+    "vendor": "Elmo Sweden AB",
+    "vendor_code": "ELMONORDIC 46055",
+    "invoice_lines": [
+     "2026036385#1"
+    ],
+    "uses": [
+     {
+      "sku": "lchr-shibuya-stl-brwn-lthr-nord-ylw",
+      "consumption_line": 3
+     }
+    ],
+    "width_m": null,
+    "sure": false,
+    "reason": "Shibuya F5 is Elmonordic yellow (customer will send). Row 3 is shared with the pink finish. The pink/yellow assignment of codes 44036 and 46055 is a guess."
+   },
+   {
+    "material_sku": "sbbia-nat",
+    "name": "Sabbia Natural",
+    "kind": "fabric",
+    "vendor": null,
+    "vendor_code": "JBL S25501-01",
+    "invoice_lines": [],
+    "uses": [
+     {
+      "sku": "otto-abbe-crvr-oak-sbbia-nat",
+      "consumption_line": 4
+     },
+     {
+      "sku": "lchr-abbe-crvr-oak-sbbia-nat",
+      "consumption_line": 6
+     }
+    ],
+    "width_m": null,
+    "sure": false,
+    "reason": "Caver stool and lounge chair F1 are Sabbia natural linen (customer will send). Rows 4 and 6 (JBL S25501-01) come first in the consumption list, matching F1 order, and Zhili 6032-01 is on the Haining invoice for the other fabric. Nothing states F1 = JBL outright. No invoice was given."
+   },
+   {
+    "material_sku": "hrnn-crml",
+    "name": "Hreinn Caramel",
+    "kind": "fabric",
+    "vendor": "HAINING SHANGSHENG TEXTILE FOREIGN TRADE CO. LTD.",
+    "vendor_code": "6032-1#",
+    "invoice_lines": [
+     "CZ26-0928#0",
+     "CZ26-0928#1"
+    ],
+    "uses": [
+     {
+      "sku": "otto-abbe-crvr-oak-hrnn-crml",
+      "consumption_line": 5
+     },
+     {
+      "sku": "lchr-abbe-crvr-oak-hrnn-crml",
+      "consumption_line": 7
+     }
+    ],
+    "width_m": null,
+    "sure": false,
+    "reason": "Caver F2 is Hreinn caramel jacquard (customer will send). Rows 5 and 7 list Zhili 6032-01, which matches invoice code 6032-1#. Need is 6 x 1.1 + 6 x 4.51 = 33.66 m. Line 0 alone is 20.1 m, so line 1 (same description and price, no code, 20.4 m) is taken as a second roll; together they total 40.5 m."
+   },
+   {
+    "material_sku": "tccia-wh-brwn",
+    "name": "Treccia White with Brown",
+    "kind": "fabric",
+    "vendor": null,
+    "vendor_code": "QBH VW-26054-03",
+    "invoice_lines": [],
+    "uses": [
+     {
+      "sku": "lchr-cabo-walnut-tccia-wh-brwn",
+      "consumption_line": 9
+     }
+    ],
+    "width_m": null,
+    "sure": true,
+    "reason": "Cabo F1 is Treccia white and brown (customer will send). Row 9 is the Mansa-supplied QBH VW-26054-03 for Cabo; the other Cabo row is Genus leather supplied by PMA. No invoice was given."
+   },
+   {
+    "material_sku": "trsse-wh",
+    "name": "Tresse Cream",
+    "kind": "fabric",
+    "vendor": null,
+    "vendor_code": "QBH VL-24976-02",
+    "invoice_lines": [],
+    "uses": [
+     {
+      "sku": "bed-ciso-uphlstr-walnut-trsse-wh-king",
+      "consumption_line": 10
+     }
+    ],
+    "width_m": null,
+    "sure": true,
+    "reason": "Ciso King upholstered bed PMA940060 is Tresse Cream (customer will send). Row 10 lists QBH VL-24976-02, supplied by Mansa, 12 pcs. No invoice was given."
+   }
+  ],
+  "charges": [],
+  "questions": [
+   "Elmo invoice 2026036385: is ELMONORDIC 44036 the pink and 46055 the yellow, or the reverse?",
+   "Caver stool and lounge chair: is JBL S25501-01 the Sabbia Natural and Zhili 6032-01 the Hreinn Caramel (as assumed), or the reverse?",
+   "Haining invoice CZ26-0928 line 1 (20.4 m, no code): is it a second roll of 6032-1# Hreinn Caramel for this order, or another fabric or order?",
+   "Haining invoice CZ26-0928 shows ship-to 'panama': was it actually delivered to PMA for this order?",
+   "No invoices were given for Tallaro Rust (QBH VL-26083), Sabbia Natural (JBL S25501-01), Treccia White with Brown (QBH VW-26054-03) or Tresse Cream (QBH VL-24976-02). Can you provide them?",
+   "No shipping or duties bills were given for the Haining and Elmo shipments. Were there any?"
+  ]
+ }
+}

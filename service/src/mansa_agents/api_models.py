@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -34,6 +34,15 @@ class ConversationOut(BaseModel):
     updated_at: datetime
 
 
+class Answer(BaseModel):
+    question: str
+    answer: Literal["yes", "no"] | None = None
+    comment: str = ""
+
+
 class ActionIn(BaseModel):
     type: str
     accepted: list[str] = []
+    answers: list[Answer] = []
+    # The landed-cost estimate's inputs: rates in percent, amounts in USD; None when blank.
+    values: dict[str, float | None] = {}

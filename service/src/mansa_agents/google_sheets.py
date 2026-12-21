@@ -64,3 +64,16 @@ class SheetsClient:
         )
         response.raise_for_status()
         return int(response.json().get("totalUpdatedCells", 0))
+
+    async def append_rows(self, sheet_id: str, tab: str, rows: list[list[str]]) -> int:
+        """Add rows after the last row of a tab. Returns how many rows were added."""
+        if not rows:
+            return 0
+        response = await self._http.post(
+            f"{API}/{sheet_id}/values/'{tab}'!A1:append",
+            params={"valueInputOption": "USER_ENTERED", "insertDataOption": "INSERT_ROWS"},
+            json={"values": rows},
+            headers=await self._headers(),
+        )
+        response.raise_for_status()
+        return int(response.json().get("updates", {}).get("updatedRows", 0))

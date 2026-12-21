@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import datetime as dt
 import hmac
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -10,19 +12,23 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated, Any
 
+import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 
 from .api_models import ActionIn, ConversationOut, Health, RunOut
 from .db import Conversation, Run, RunState, create_tables, make_engine, make_sessions
+from .exchange_rates import ExchangeRates
 from .google_drive import DriveClient, ProductPhotos
 from .google_sheets import SheetsClient
+from .notify import send_email
 from .odoo.client import OdooClient
 from .odoo.lookups import OdooLookups
-from .purchasing import order_chat
+from .purchasing import materials_chat, order_chat
 from .purchasing.intake import EmptySheet, file_kind, propose_plan
 from .purchasing.purchasing_sheet import PurchasingSheet
+from .purchasing.reminders import due_reminders
 from .settings import Settings, get_settings
 
 logger = logging.getLogger("mansa_agents")
@@ -30,7 +36,8 @@ logger = logging.getLogger("mansa_agents")
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 TASKS = {("purchasing", "po-intake")}
 CHAT_AGENTS = {"purchasing"}
-MAX_FILES = 6
+MAX_FILES = 12
+REMINDER_EVERY = 3 * 60 * 60  # seconds between checks of the open orders
 
 
 @asynccontextmanager
@@ -40,7 +47,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await create_tables(engine)
     app.state.sessions = make_sessions(engine)
     await _release_stuck_conversations()
+    reminders = asyncio.create_task(_remind_forever())
     yield
+    reminders.cancel()
     await engine.dispose()
 
 
@@ -170,7 +179,10 @@ async def _tools(settings: Settings) -> AsyncIterator[order_chat.Tools]:
         photos = None
         if settings.products_drive_folder_id:
             drive = await stack.enter_async_context(
-                DriveClient(settings.google_service_account_file)
+                DriveClient(
+                    settings.google_service_account_file,
+                    subject=settings.google_drive_impersonate,
+                )
             )
             photos = ProductPhotos(drive, settings.products_drive_folder_id)
         odoo: OdooClient | None = None
@@ -194,6 +206,7 @@ async def _tools(settings: Settings) -> AsyncIterator[order_chat.Tools]:
             odoo=open_odoo,
             odoo_url=settings.odoo_url.rstrip("/"),
             photos=photos,
+            rates=ExchangeRates(await stack.enter_async_context(httpx.AsyncClient(timeout=15))),
         )
 
 
@@ -318,10 +331,14 @@ async def send_message(
         state: dict[str, Any], messages: list[dict[str, Any]], tools: order_chat.Tools
     ) -> list[dict[str, Any]]:
         replies: list[dict[str, Any]] = []
+        materials = state.get("stage") in order_chat.MATERIAL_STAGES
         if text and (not uploads or state.get("stage") == order_chat.Stage.START):
-            replies += await order_chat.on_text(state, text, tools)
+            replies += await order_chat.on_text(state, text, tools, messages)
         if uploads:
-            replies += await order_chat.on_files(state, uploads, tools)
+            # In the materials step the words sent with files are notes for the matching.
+            replies += await order_chat.on_files(
+                state, uploads, tools, messages, text if materials else ""
+            )
         return replies
 
     background.add_task(_run_turn, conversation.id, job)
@@ -340,11 +357,27 @@ async def act(
         "apply_fixes": f"Apply {len(action.accepted)} fix(es)",
         "continue": "Continue",
         "confirm_odoo": "Write to Odoo",
+        "materials_answer": f"Answered {len(action.answers)} question(s)",
+        "materials_recost": "Recalculate",
+        "materials_confirm": "Looks right",
+        "confirm_materials": "Write materials to Odoo",
+        "confirm_po": "Create the draft purchase order",
+        "landed_estimate": "Estimate the landed costs",
+        "confirm_landed": "Write the landed costs to Odoo",
+        "confirm_arrival": "Set the expected arrival",
+        "confirm_photos": f"File {len(action.accepted)} photo(s)",
     }
     if action.type not in labels:
         raise HTTPException(400, f"Unknown action {action.type!r}.")
+    said = labels[action.type]
+    if action.type == "landed_estimate":
+        given = [f"{k.replace('_', ' ')} {v:g}" for k, v in action.values.items() if v is not None]
+        said = "Estimate with " + (", ".join(given) if given else "nothing filled in")
+    if action.type == "materials_answer":
+        notes = materials_chat.answer_notes([a.model_dump() for a in action.answers])
+        said = "\n".join(n.replace("Q: ", "• ", 1).replace(" A: ", " → ", 1) for n in notes)
     conversation = await _begin_turn(
-        conversation_id, order_chat.message(labels[action.type], sender="you")
+        conversation_id, order_chat.message(said or labels[action.type], sender="you")
     )
 
     async def job(
@@ -354,3 +387,74 @@ async def act(
 
     background.add_task(_run_turn, conversation.id, job)
     return _conversation_out(conversation)
+
+
+# Reminders ------------------------------------------------------------------------------
+
+
+async def _remind_forever() -> None:
+    while True:
+        try:
+            await send_reminders(dt.date.today())
+        except Exception:  # a failed check must not stop the next one
+            logger.exception("reminder check failed")
+        await asyncio.sleep(REMINDER_EVERY)
+
+
+async def send_reminders(today: dt.date) -> int:
+    """Post what is due in each order's chat, and email it when email is set up."""
+    settings = get_settings()
+    sent = 0
+    async with app.state.sessions() as session:
+        result = await session.execute(
+            select(Conversation).where(Conversation.agent == "purchasing")
+        )
+        open_orders = [c for c in result.scalars() if c.state.get("po") and not c.busy]
+    for conversation in open_orders:
+        state = copy.deepcopy(conversation.state)
+        await _refresh_order(settings, state)
+        due = due_reminders(state, today)
+        if not due:
+            continue
+        async with app.state.sessions() as session:
+            fresh = await session.get(Conversation, conversation.id)
+            if fresh is None or fresh.busy:
+                continue
+            fresh.state = {
+                **fresh.state,
+                "po": state["po"],
+                "shipment": state.get("shipment", {}),
+                "reminders_sent": [*state.get("reminders_sent", []), *(r.key for r in due)],
+            }
+            fresh.messages = [
+                *fresh.messages,
+                *(order_chat.message(f"Reminder: {r.text}") for r in due),
+            ]
+            await session.commit()
+        link = f"{settings.office_url.rstrip('/')}/?agent=purchasing&conversation={conversation.id}"
+        for r in due:
+            await send_email(
+                settings, f"Pablo: {state['po']['name']}", f"{r.text}\n\nOpen the chat: {link}"
+            )
+        sent += len(due)
+    return sent
+
+
+async def _refresh_order(settings: Settings, state: dict[str, Any]) -> None:
+    """The order's state and whether it was received, from Odoo; left as is if Odoo fails."""
+    from .purchasing.shipment import landed_target, order_record
+
+    try:
+        async with OdooClient(
+            settings.odoo_url,
+            settings.odoo_api_key.get_secret_value(),
+            settings.odoo_database or None,
+        ) as odoo:
+            po = await order_record(odoo, state["po"]["id"])
+            if po is None:
+                return
+            state["po"]["state"] = po["state"]
+            if (await landed_target(odoo, po)).received:
+                state.setdefault("shipment", {})["arrived"] = True
+    except Exception:
+        logger.warning("could not read %s from Odoo for reminders", state["po"].get("name"))

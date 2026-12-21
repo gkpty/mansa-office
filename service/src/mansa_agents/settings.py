@@ -21,6 +21,20 @@ class Settings(BaseSettings):
     purchasing_sheet_id: str = ""
     # The asset pipeline's "products" folder: products/<supplier>/<sku>/photos/.
     products_drive_folder_id: str = ""
+    # A Google Workspace user Pablo acts as in Drive (domain-wide delegation), so the
+    # photos he uploads are owned by that user. Not needed with a shared drive.
+    google_drive_impersonate: str = ""
+
+    # Reminders by email as well as in the office app. All optional: without a
+    # host, reminders only appear in Pablo's chat.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    reminder_from: str = ""
+    reminder_to: str = ""
+    # Where links in reminder emails point: the office app.
+    office_url: str = "http://localhost:3000"
 
     anthropic_api_key: SecretStr = SecretStr("")
     claude_model: str = "claude-opus-5-5"

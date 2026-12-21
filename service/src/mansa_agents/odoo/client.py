@@ -2,7 +2,7 @@
 
 Every call is POST /json/2/<model>/<method> with named arguments, and Odoo
 runs each call in its own transaction: there is no way to group several calls.
-Writes must therefore be safe to repeat (see ROADMAP.md, "Writing safely").
+Writes must therefore be safe to repeat (see docs/roadmap.md, "Writing safely").
 """
 
 from __future__ import annotations

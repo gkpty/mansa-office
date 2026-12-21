@@ -12,12 +12,15 @@ from .sheet_check import Fix, SheetRow, rows_from_values
 PRODUCTS_TAB = "products"
 MULTIBOX_TAB = "multibox products"
 SUPPLIERS_TAB = "suppliers"
+UPHOLSTERY_TAB = "upholstery"
 
 
 class Sheets(Protocol):
     async def get_ranges(self, sheet_id: str, ranges: list[str]) -> list[list[list[str]]]: ...
 
     async def write_cells(self, sheet_id: str, cells: list[tuple[str, str]]) -> int: ...
+
+    async def append_rows(self, sheet_id: str, tab: str, rows: list[list[str]]) -> int: ...
 
 
 def column_letter(index: int) -> str:
@@ -90,3 +93,46 @@ class PurchasingSheet:
             letter = column_letter(header.index(fix.column))
             cells.append((f"'{PRODUCTS_TAB}'!{letter}{fix.row}", fix.proposed))
         return await self.sheets.write_cells(self.sheet_id, cells)
+
+    async def load_tab(self, tab: str) -> list[dict[str, str]]:
+        """A tab's rows as {header: value}, for tabs like upholstery and suppliers.
+        Each row also has "_row", its row number on the sheet."""
+        [values] = await self.sheets.get_ranges(self.sheet_id, [f"'{tab}'!A1:Z"])
+        if not values:
+            return []
+        header = [h.strip() for h in values[0]]
+        return [
+            {
+                "_row": str(number),
+                **{h: (row[i].strip() if i < len(row) else "") for i, h in enumerate(header) if h},
+            }
+            for number, row in enumerate(values[1:], start=2)
+            if any(cell.strip() for cell in row)
+        ]
+
+    async def write_tab_fixes(self, fixes: Sequence[Fix]) -> int:
+        """Write fixes on tabs other than products, each under its column's header."""
+        written = 0
+        for tab in sorted({f.tab for f in fixes}):
+            [values] = await self.sheets.get_ranges(self.sheet_id, [f"'{tab}'!A1:Z1"])
+            header = [h.strip() for h in values[0]] if values else []
+            cells = [
+                (f"'{tab}'!{column_letter(header.index(f.column))}{f.row}", f.proposed)
+                for f in fixes
+                if f.tab == tab and f.proposed is not None and f.column in header
+            ]
+            written += await self.sheets.write_cells(self.sheet_id, cells)
+        return written
+
+    async def append(self, tab: str, rows: Sequence[dict[str, str]]) -> int:
+        """Add rows at the end of a tab, each value under its header."""
+        if not rows:
+            return 0
+        [values] = await self.sheets.get_ranges(self.sheet_id, [f"'{tab}'!A1:Z1"])
+        header = [h.strip() for h in values[0]] if values else []
+        missing = {k for row in rows for k in row} - set(header)
+        if missing:
+            raise ValueError(f"The {tab} tab has no column for {', '.join(sorted(missing))}.")
+        return await self.sheets.append_rows(
+            self.sheet_id, tab, [[row.get(h, "") for h in header] for row in rows]
+        )
