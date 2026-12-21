@@ -63,24 +63,30 @@ const components: Components = {
       <table>{children}</table>
     </div>
   ),
-  a: ({ href, children }: ComponentProps<"a">) => {
-    const external = href?.startsWith("http");
-    return (
-      <a href={href} {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>
-        {children}
-      </a>
-    );
-  },
 };
 
-/** Renders the docs Markdown: GitHub tables and task lists, Mermaid diagrams, KaTeX maths. */
-export function Markdown({ source }: { source: string }) {
+/**
+ * Renders the docs Markdown: GitHub tables and task lists, Mermaid diagrams, KaTeX maths.
+ * `link` turns links between the Markdown files into the docs pages' routes.
+ */
+export function Markdown({ source, link = (href) => href }: { source: string; link?: (href: string) => string }) {
+  const withLinks: Components = {
+    ...components,
+    a: ({ href, children }: ComponentProps<"a">) => {
+      const external = href?.startsWith("http");
+      return (
+        <a href={href && link(href)} {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>
+          {children}
+        </a>
+      );
+    },
+  };
   return (
     <div className={styles.prose}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeSlug, rehypeKatex]}
-        components={components}
+        components={withLinks}
       >
         {source}
       </ReactMarkdown>

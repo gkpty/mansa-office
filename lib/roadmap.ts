@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
- * Reads ROADMAP.md, following the format rules at the top of that file:
+ * Reads docs/roadmap.md, following the format rules at the top of that file:
  *   ## Name: id          an agent (## Platform for the shared foundation)
  *   ### Epic             one area of the agent's job
  *   #### Sprint N: name  a milestone; #### Backlog for unscheduled work
@@ -11,7 +11,7 @@ import path from "node:path";
  * from the boxes, never read from the file.
  */
 
-const ROADMAP_FILE = path.join(process.cwd(), "ROADMAP.md");
+const ROADMAP_FILE = path.join(process.cwd(), "docs", "roadmap.md");
 
 export type Status = "live" | "in-progress" | "planned";
 

@@ -1,9 +1,9 @@
 # Mansa Office roadmap
 
-What each agent does today and what comes next. Tick a box when its feature is live. The roadmap page in the office app reads this file, and `docs.md` describes each feature in full.
+What each agent does today and what comes next. Tick a box when its feature is live. The roadmap page in the office app reads this file, and each agent's page under `docs/agents/` describes its features in full.
 
 - `## Name: id` is an agent. The id matches `lib/agents.ts`. `## Platform` is the foundation every agent shares.
-- `### Epic` is one area of the agent's job, named like its section in `docs.md`.
+- `### Epic` is one area of the agent's job, named like its section in the agent's guide.
 - `#### Sprint N: name` is a milestone: the features that ship together. N is the build order, and one sprint can span several agents and the platform.
 - `- [ ]` is a planned feature and `- [x]` is a live one. A feature belongs to the nearest heading above it.
 - Features directly under an epic, or under `#### Backlog`, are not scheduled. To schedule them, move them under a new `#### Sprint N: name` heading.
@@ -38,7 +38,7 @@ The Next.js app on Vercel: the office view, each agent's panel, approvals and th
 
 - [ ] Run history per agent, in place of the static task list
 - [ ] One-off tasks assigned to any agent from its chat
-- [ ] Each agent's numbers in its panel, from "Measured by" in `docs.md`
+- [ ] Each agent's numbers in its panel, from "Measured by" in each agent's guide
 
 ### Agent service
 
@@ -63,7 +63,7 @@ The Python service that runs the agents. The office app and WhatsApp both talk t
 
 - [ ] Scheduler for the daily, weekly and monthly tasks
 - [ ] Free text in a chat routed to the agent's known tasks
-- [ ] Handoffs between agents through shared records, as in "Handoffs between agents" in `docs.md`
+- [ ] Handoffs between agents through shared records, as in "Handoffs between agents" in [Platform](platform.md#handoffs-between-agents)
 
 ### Odoo layer
 
@@ -89,9 +89,10 @@ Everything the agents read from and write to Odoo passes through here.
 
 #### Backlog
 
-- [ ] Agent office module in Odoo: team directory, action log, approvals and KPIs, as in "The Odoo module" in `docs.md`
+- [ ] Agent office module in Odoo: team directory, action log, approvals and KPIs, as in "The Odoo module" in [Platform](platform.md#the-odoo-module)
 - [ ] Autonomy level per action: does it, prepares, recommends
 - [ ] Approved actions run under the approver's own Odoo user
+- [ ] Publish the asset SDK to PyPI as `mansa-asset-sdk`, then use it in the service in place of Pablo's own photo optimiser ([steps](modules/external/asset-sdk.md#publishing-to-pypi))
 
 ### Claude layer
 
@@ -131,7 +132,7 @@ Sheets, Drive and photo handling, through the asset_pipeline library.
 
 ### WhatsApp channel
 
-The office number the team writes to, as in "How it is built" in `docs.md`.
+The office number the team writes to, as in "How it is built" in [Platform](platform.md#how-it-is-built).
 
 - [ ] Office WhatsApp number on the WhatsApp Business Platform
 - [ ] Each person's messages routed to the agent for their role
@@ -196,29 +197,41 @@ Confirming the bill, the receipt and storage stay with Gabriel in Odoo.
 
 The sheet's fabric amount and cost are only an entry; the real cost comes from the documents. Pablo asks for them and works it out.
 
-- [ ] Ask which products used fabric or other materials bought separately, including every product whose "External fabric" flag is blank
-- [ ] Ask for the factory's fabric consumption per product, the fabric supplier's order (amount sent to each factory and its cost), the fabric's shipping invoice and its import duties, and read them
+- [x] Ask which products used fabric or other materials bought separately, including every product whose "External fabric" flag is blank
+- [x] Ask for the factory's fabric consumption per product, the fabric supplier's order (amount sent to each factory and its cost), the fabric's shipping invoice and its import duties, and read them; corrections in plain words go into Pablo's notes and he matches again
 - [x] Landed cost per metre or square foot of each fabric: price, plus shipping spread per unit across the shipment (as the external fabrics tab does), plus duties and other charges spread by value
 - [x] Fabric cost per product: consumption × landed cost, so products pay only for what they use
 - [x] Ask about each fabric with leftover: keep it as stock, or spread its cost over the products that use it (the factory may keep it, or the pieces may be unusable)
 - [x] Flag shortages (the order needs more than was sent), fabrics with no order, and consumption in a different unit from the purchase
 - [x] Propose fixes to the sheet's fabric amount, fabric cost, External fabric flag and Product Cost from the worked-out costing
-- [ ] Subcontracting BoM in Odoo: the supplier assembles, the fabric is a component supplied to them; product cost = supplier price + fabric at landed cost
-- [ ] Show the cost build-up per product before writing anything
+- [x] Units: fabric stocked in m² (a roll metre = its width, 1.40 m unless the invoice says), leather in ft² (m² converted)
+- [x] New material vendors and materials as rows in the suppliers and upholstery tabs
+- [x] In Odoo: units, material vendors, a product per material with its vendor price, a draft purchase order per material invoice dropshipped to the factory
+- [x] Subcontracting BoM in Odoo: the supplier assembles, the fabric is a component supplied to them; product cost = supplier price + fabric at landed cost
+- [x] Kits: each part bought from the factory at its share of the kit's price, with its share of the material in a subcontracting BoM (split like the price, or by the multibox tab's optional "fabric share" column)
+- [x] Show the cost build-up per product before writing anything
 
 #### Sprint 5: Draft purchase order and landed costs
 
-- [ ] Create the purchase order in draft from the confirmed proforma invoice: supplier, reference, currency, expected arrival, every line and the extra charges
-- [ ] Use the packaging on the lines bought by the carton
-- [ ] Reply with the link to the draft order, and its total against the supplier's total
-- [ ] Ask for landed costs (shipping, import duties, local charges, handling, transport, other) and prepare them for the order's receipt
+- [x] A kit with bought material is ordered from the factory as its parts, not the kit: Odoo receives a kit as its parts but starts no subcontracting for them (tested on staging, P00033), while a part ordered directly does (P00034)
+- [x] Create the purchase order in draft from the confirmed proforma invoice: supplier, reference, currency, every line, and the extra charges as notes
+- [x] Reply with the link to the draft order, and its total against the supplier's total
+- [x] Estimate the landed costs from the forwarder's freight quotation and the duty and ITBMS rates Gabriel gives for the order, by kind of cost and per product
+- [x] Write the estimate as a draft landed cost on the order's receipt, on Mansa's landed-cost products
+- [x] Read booking confirmations, bills of lading and arrival notices; set the order's expected arrival
+- [x] Reminders in the chat and by email: draft order not confirmed, two weeks, one week and two days before arrival, on the day, and bills missing after arrival
+- [x] Replace the estimates with the real bills (duties, customs, transport, handling) as they come, in any currency at the bill's date
+- [ ] Try the purchase order, arrival and landed-cost steps on staging with a real order
+- [ ] Use the packaging on the lines bought by the carton (Odoo 19 has no packaging on purchase lines; find its replacement)
 
 #### Sprint 6: The conversation in the office
 
 - [x] Pablo's chat in the office talks to the service: messages, file uploads and the current step
 - [x] Fix lists and plans shown as cards Gabriel accepts or rejects line by line
 - [x] The order's state is kept between messages, so Gabriel can stop and come back
-- [ ] Find each new product's photo folder in Drive and set the main photo in Odoo
+- [x] Find each new product's photo folder in Drive and set the main photo in Odoo
+- [x] Sort a shared folder of photos into each SKU's folder: by file or folder name, else by looking at the photo; originals to og-photos, optimised copies to photos
+- [ ] Save optimised copies in Drive: needs the products folder in a shared drive, or domain-wide delegation for Pablo's service account
 
 #### Backlog
 
@@ -511,6 +524,20 @@ Keeps the Odoo CRM up to date, makes sure no client or quotation goes cold, turn
 ## Elizabeth: projects
 
 Keeps every turnkey and remodel project on its handover date. It collects updates from the project manager, reports which projects are behind, and recommends how to finish on time.
+
+### Odoo: the Mansa module
+
+The [Mansa module](modules/odoo/mansa_odoo.md) replaces the manual setup in odoo-config.
+
+- [x] One module, `mansa_odoo`, in torus-odoo: remodel projects from a sales order, vendor purchase orders and invitations, actas, CRM rules, showroom MTO, with tests in CI
+- [x] Studio values copied into module fields on install; old rules archived
+- [x] Daily follow-up activities on late and unscheduled tasks, and `mansa_snapshot` for Elizabeth
+- [x] WhatsApp rules in `mansa_odoo_whatsapp`, which installs itself with the WhatsApp app
+- [ ] Install on staging and run the checklist, including the WhatsApp rules (Enterprise, not covered by CI)
+- [ ] Task keys on the product categories
+- [ ] Install Field Service and Sign; build the worksheet and Sign templates
+- [ ] Install on production; after a quiet period, remove the old Studio fields and archived rules
+- [ ] Decide invitation timing and what a vendor's decline does
 
 ### Setup and planning
 

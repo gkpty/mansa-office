@@ -1,13 +1,14 @@
 .page {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: clamp(24px, 4vw, 56px);
-  max-width: 1240px;
+  grid-template-columns: 240px minmax(0, 1fr) 240px;
+  gap: clamp(20px, 3vw, 44px);
+  max-width: 1440px;
   margin: 0 auto;
   padding: 0 clamp(16px, 3vw, 32px);
 }
 
-.sidebar {
+.sidebar,
+.toc {
   position: sticky;
   top: calc(var(--nav-h) + 24px);
   align-self: start;
@@ -31,6 +32,16 @@
   margin-top: 48px;
   color: var(--deep-teal);
   font-weight: 600;
+}
+
+@media (max-width: 1200px) {
+  .page {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .toc {
+    display: none;
+  }
 }
 
 @media (max-width: 960px) {
