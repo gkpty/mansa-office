@@ -79,4 +79,4 @@ Rules every agent shares:
 
 The build order lives in [the roadmap](roadmap.md) (`docs/roadmap.md`), also shown on the Roadmap page of the office app. Work is planned there as numbered sprints, and a sprint can span several agents and the platform. Purchasing goes first: Pablo's purchase order upload is sprints 1 to 6, with the platform pieces each sprint needs.
 
-Code the office relies on but that lives in other repositories has its own pages: the [Asset SDK](modules/external/asset-sdk.md) for product photos and Drive, and Mansa's [Odoo modules](modules/odoo/index.md): the electronic invoice (Digifact) and the Mansa module that runs remodel projects.
+Code the office relies on but that lives in other repositories has its own pages: the [Asset SDK](modules/external/asset-sdk.md) for product photos and Drive, and Mansa's [Odoo modules](modules/odoo/index.md): the electronic invoice (Digifact) and the Mansa Projects module that runs remodel projects.

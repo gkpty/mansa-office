@@ -525,14 +525,14 @@ Keeps the Odoo CRM up to date, makes sure no client or quotation goes cold, turn
 
 Keeps every turnkey and remodel project on its handover date. It collects updates from the project manager, reports which projects are behind, and recommends how to finish on time.
 
-### Odoo: the Mansa module
+### Odoo: the Mansa Projects module
 
-The [Mansa module](modules/odoo/mansa_odoo.md) replaces the manual setup in odoo-config.
+The [Mansa Projects module](modules/odoo/mansa_projects.md) replaces the manual setup in odoo-config.
 
-- [x] One module, `mansa_odoo`, in torus-odoo: remodel projects from a sales order, vendor purchase orders and invitations, actas, CRM rules, showroom MTO, with tests in CI
+- [x] One module, `mansa_projects`, in torus-odoo: remodel projects from a sales order, vendor purchase orders and invitations, actas, CRM rules, showroom MTO, with tests in CI
 - [x] Studio values copied into module fields on install; old rules archived
 - [x] Daily follow-up activities on late and unscheduled tasks, and `mansa_snapshot` for Elizabeth
-- [x] WhatsApp rules in `mansa_odoo_whatsapp`, which installs itself with the WhatsApp app
+- [x] WhatsApp rules in `mansa_projects_whatsapp`, which installs itself with the WhatsApp app
 - [ ] Install on staging and run the checklist, including the WhatsApp rules (Enterprise, not covered by CI)
 - [ ] Task keys on the product categories
 - [ ] Install Field Service and Sign; build the worksheet and Sign templates
@@ -541,7 +541,7 @@ The [Mansa module](modules/odoo/mansa_odoo.md) replaces the manual setup in odoo
 
 ### Setup and planning
 
-- [ ] Check a new project against its sales order: every item sold has a task, and no task exists without a sale
+- [x] Check a new project against its sales order: every item sold has a task, and no task exists without a sale
 - [ ] Save the baseline schedule from start date and duration, so slippage can be measured
 - [ ] Find the critical path: the tasks that decide the end date, often curtains at 12 to 14 days of manufacturing
 - [ ] Long-lead check on day one: curtains, made-to-measure furniture and equipment already ordered
@@ -553,8 +553,10 @@ The [Mansa module](modules/odoo/mansa_odoo.md) replaces the manual setup in odoo
 
 ### Tracking
 
+- [x] Morning status in the office app and by email
+- [x] List the sales orders that could become projects, and set one up from the list
 - [ ] Morning update request to the project manager
-- [ ] Record answers in the Odoo tasks
+- [x] Record answers in the Odoo tasks (from the office app; WhatsApp still to do)
 - [ ] Reminder at the cutoff, then escalation to you
 - [ ] Cross-check the reported status against evidence: photos, completed pickings, vendor bills received
 - [ ] Track purchases against the tasks that need them: will the equipment arrive before its installation date
@@ -567,10 +569,10 @@ The [Mansa module](modules/odoo/mansa_odoo.md) replaces the manual setup in odoo
 
 ### Reports and recommendations
 
-- [ ] Status per project: on track, at risk or behind, with days of slack and forecast against promised end date
+- [x] Status per project: on track, at risk or behind, with days of slack and forecast against promised end date
 - [ ] Early warning: tasks that must start within a few days to hold the date and have not started
 - [ ] Behind-schedule report: which task, how many days lost, the cause, who owns it
-- [ ] Recovery options with the cost and effect of each: run tasks in parallel, add a crew, swap vendor, resequence, weekend work, partial handover
+- [x] Recovery options with the cost and effect of each: run tasks in parallel, add a crew, swap vendor, resequence, weekend work, partial handover (the chosen one is recorded, not applied)
 - [ ] Portfolio report across all active projects
 - [ ] Client progress update, drafted for the project manager to send
 - [ ] Change requests mid-project: effect on date and price

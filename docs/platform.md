@@ -55,7 +55,7 @@ Agents prepare, remind, record and report. People keep four things: approving, r
 
 ## The Odoo module
 
-The module is the only door between the agents and Odoo. It is planned, not built, and it is separate from [`mansa_odoo`](modules/odoo/mansa_odoo.md), which holds Mansa's own business rules in Odoo (remodel projects, vendor work, CRM). Agents call methods of both. Every agent action enters through it, is checked against that agent's permissions, and leaves a log line on the record it touched.
+The module is the only door between the agents and Odoo. It is planned, not built, and it is separate from [`mansa_projects`](modules/odoo/mansa_projects.md), which holds Mansa's own business rules in Odoo (remodel projects, vendor work, CRM). Agents call methods of both. Every agent action enters through it, is checked against that agent's permissions, and leaves a log line on the record it touched.
 
 **Every agent action passes through the module before it changes Odoo**
 

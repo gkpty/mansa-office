@@ -1,16 +1,16 @@
-# Mansa module
+# Mansa Projects module
 
-`mansa_odoo` keeps all of Mansa's own Odoo behaviour in one module: remodel projects, vendor work, CRM rules and showroom transfers. It replaces the manual setup in the **odoo-config** repository: Studio fields, server actions pasted into Odoo, and automation rules. That setup worked, but it lived in the database, where nobody could review, test or version it. The module is code in `torus-odoo/mansa_odoo`, with tests, so every change goes through a pull request.
+`mansa_projects` keeps all of Mansa's own Odoo behaviour in one module: remodel projects, vendor work, CRM rules and showroom transfers. It replaces the manual setup in the **odoo-config** repository: Studio fields, server actions pasted into Odoo, and automation rules. That setup worked, but it lived in the database, where nobody could review, test or version it. The module is code in `torus-odoo/mansa_projects`, with tests, so every change goes through a pull request.
 
 It is also what Elizabeth, the [projects agent](../../agents/projects/guide.md), works through: one method gives her the state of every project, and the module keeps the follow-up activities up to date.
 
 | | |
 | --- | --- |
-| Technical name | `mansa_odoo` (plus `mansa_odoo_whatsapp`) |
+| Technical name | `mansa_projects` (plus `mansa_projects_whatsapp`) |
 | Version | 19.0.1.0.0 (Odoo 19) |
 | Depends on | `sale_project`, `sale_crm`, `purchase`, `calendar`, `stock` |
 | Uses when installed | Project Enterprise (Gantt start dates), Field Service (worksheets), Sign (acta de entrega), WhatsApp |
-| Code | `gkpty/torus-odoo`, folders `mansa_odoo` and `mansa_odoo_whatsapp` |
+| Code | `gkpty/torus-odoo`, folders `mansa_projects` and `mansa_projects_whatsapp` |
 
 ## What it does
 
@@ -57,7 +57,7 @@ An internal operation type marked **Always to order (MTO)** makes every new move
 
 ### WhatsApp
 
-`mansa_odoo_whatsapp` installs itself when both `mansa_odoo` and the WhatsApp app are present:
+`mansa_projects_whatsapp` installs itself when both `mansa_projects` and the WhatsApp app are present:
 
 - An incoming message from an unknown number opens an opportunity tagged *WhatsApp*, in the first stage and unassigned. A message from a known number is posted on its latest opportunity.
 - A message that asks about a price, cost, quotation or information moves an opportunity in the first stage to *Possible*.
@@ -82,7 +82,7 @@ Install on staging first. The install takes over data and turns off old rules, s
    - adopts the existing template project, or builds it from `data/remodel_template.json` when there is none;
    - marks the acta and checklist tasks, and the showroom operation types;
    - archives the automation rules and removes the Action-menu entries of the old pasted scripts, so nothing runs twice. Nothing is deleted.
-4. Read what it did: **Settings → Technical → System Parameters**, key `mansa_odoo.install_report`. It lists each field copied with the number of rows, the template (adopted or built), and every rule it turned off.
+4. Read what it did: **Settings → Technical → System Parameters**, key `mansa_projects.install_report`. It lists each field copied with the number of rows, the template (adopted or built), and every rule it turned off.
 5. Check with a real order (the checklist below), then repeat on production.
 6. When production has run for a while without problems, delete the old Studio fields (Studio → the field → Remove) and the archived rules. The module never uses them.
 
@@ -120,7 +120,7 @@ Existing projects are not linked to their orders automatically, because the old 
 | Move opportunity to Proposal on quotation | Creating a quotation |
 | Create opportunity from quotation | **Crear oportunidad** in the Action menu |
 | *Showroom transfer moves are MTO* | **Always to order (MTO)** on the operation type |
-| WhatsApp rules (3) | `mansa_odoo_whatsapp` |
+| WhatsApp rules (3) | `mansa_projects_whatsapp` |
 | Worksheet field generators | Not needed: the worksheet templates already exist in the database |
 
 ### Staging checklist
@@ -142,11 +142,15 @@ Elizabeth reads and writes Odoo through the JSON-2 API with her own API key, lik
 
 | Call | What it does |
 | --- | --- |
-| `project.project` `search_read` with `[["mansa_order_id", "!=", false], ["is_template", "=", false]]` | The remodel projects |
-| `project.project` `mansa_snapshot` (ids) | Per project: order, customer, address, start, end, target days, health, progress (done of total), and lists of late, ready, unscheduled and next-7-days tasks, each with dates, vendor, assignees and purchase order, plus the open activities |
+| `project.project` `search_read` with `[["is_template", "=", false], ["last_update_status", "!=", "done"]]` | The active projects. Remodel projects have `mansa_order_id`; the snapshot works for any project, with no promised end when it has no order |
+| `sale.order` `mansa_potential_projects` (limit=15, days=90) | Recent quotations and confirmed orders with no project: id, name, customer, state, confirmed, amount, currency, date, start, and how many products need work on site. Those with such products first |
+| `project.project` `mansa_snapshot` (ids) | Per project: order, customer, address, start, end, target days, health, progress (done of total), and lists of late, ready, unscheduled and next-7-days tasks, each with dates, vendor, assignees and purchase order, plus the open activities. Also `promised_end`, `forecast_end`, `slip_days` and `critical`: the forecast from today through the task dependencies, and the chain of tasks that decides it |
 | `project.project` `mansa_followups` (ids) | Runs the follow-up check now. Returns how many activities it opened and closed |
 | `project.project` `action_mansa_reschedule` (ids) | Recalculates the dates from the order's start date |
 | `sale.order` `action_mansa_create_project` (id) | Creates the project for an order |
+| `sale.order` `mansa_preview_project` (id) | What the project would be, without creating it: work kept and left out, products with no task, task count, days on site against the target, end date |
+| `project.project` `mansa_apply_updates` (id, updates) | Writes a batch of task updates in one transaction, all or nothing: `state` (`done` or `in_progress`), `date_deadline`, `planned_date_begin`, and a note with photos (base64) on the task |
+| `project.project` `mansa_record_decision` (id, summary, details) | Posts a note on the project and schedules a to-do for its manager |
 
 To record the project manager's answers she uses Odoo's standard methods on `project.task`:
 
@@ -162,7 +166,7 @@ To record the project manager's answers she uses Odoo's standard methods on `pro
 | --- | --- |
 | Which work a product needs | The *Task key* on its category or product, in Odoo. No code |
 | The template's tasks, durations, default vendors and dependencies | The template project, in Odoo. No code. `data/remodel_template.json` only builds the template in an empty database |
-| The schedule rules (working hours, just in time, on site) | `models/project_project.py`, `_mansa_schedule` |
+| The schedule and forecast rules (working hours, just in time, on site) | `models/schedule.py`, used by `_mansa_schedule` and `_mansa_forecast` |
 | What triggers invitations and purchase orders | `models/project_task.py`, `write` |
 | The follow-up activities | `FOLLOWUP` and `mansa_followups` in `models/project_project.py` |
 | The CRM rules | `models/sale_order.py` |

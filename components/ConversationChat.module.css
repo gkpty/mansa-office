@@ -339,6 +339,51 @@
   opacity: 0.45;
 }
 
+/* Elizabeth's project cards */
+
+.projectHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.projectHead a {
+  color: inherit;
+}
+
+.health {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ece6dc;
+}
+
+.health[data-health="on_track"] {
+  background: #e3efe9;
+  color: #1e5f55;
+}
+
+.health[data-health="at_risk"] {
+  background: var(--banana);
+}
+
+.health[data-health="late"] {
+  background: #f6d9d2;
+  color: #7d2316;
+}
+
+.slip {
+  color: #7d2316;
+}
+
+.lines {
+  margin-top: 3px;
+  font-size: 13px;
+}
+
 /* Composer */
 
 .composer {

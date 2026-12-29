@@ -10,6 +10,7 @@ import type {
   LandedInputs,
   ConversationMessage,
   PlanStep,
+  ProjectHealth,
   QuestionAnswer,
   SheetFix,
 } from "@/lib/types";
@@ -361,6 +362,16 @@ function Card({
   if (card.type === "landed_inputs")
     return <LandedInputsCard card={card} locked={locked} onAct={onAct} />;
   if (card.type === "landed_costs") return <LandedCostsCard card={card} />;
+  if (card.type === "project_status")
+    return <ProjectStatusCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "project_orders")
+    return <ProjectOrdersCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "task_updates")
+    return <TaskUpdatesCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "project_preview")
+    return <ProjectPreviewCard card={card} locked={locked} onAct={onAct} />;
+  if (card.type === "recovery_options")
+    return <RecoveryCard card={card} locked={locked} onAct={onAct} />;
   return <PlanCard card={card} locked={locked} onAct={onAct} />;
 }
 
@@ -1159,6 +1170,383 @@ function LandedCostsCard({
         <p className={styles.reason}>
           Still missing: {card.missing.join(", ")}.
         </p>
+      )}
+    </div>
+  );
+}
+
+/* Elizabeth's cards ------------------------------------------------------- */
+
+const HEALTH_LABEL: Record<ProjectHealth, string> = {
+  on_track: "On track",
+  at_risk: "At risk",
+  late: "Late",
+};
+
+/** "22 Jan" from "2027-01-22". */
+function shortDay(iso: string | null): string {
+  if (!iso) return "?";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+function ProjectStatusCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "project_status" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  return (
+    <div className={styles.card}>
+      <ul className={styles.items}>
+        {card.projects.map((p) => (
+          <li key={p.id} className={styles.item}>
+            <div className={styles.projectHead}>
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.where}
+              >
+                {p.name}
+              </a>
+              <span className={styles.health} data-health={p.health ?? "none"}>
+                {p.health ? HEALTH_LABEL[p.health] : "No status"}
+              </span>
+            </div>
+            <p className={styles.reason}>
+              {p.progress.done} of {p.progress.total} tasks done
+              {p.forecast_end && <> · heading for {shortDay(p.forecast_end)}</>}
+              {p.promised_end && <>, promised {shortDay(p.promised_end)}</>}
+              {(p.slip_days ?? 0) > 0 && (
+                <strong className={styles.slip}>
+                  {" "}
+                  · {p.slip_days} day{p.slip_days === 1 ? "" : "s"} late
+                </strong>
+              )}
+            </p>
+            {p.late.length > 0 && (
+              <p className={styles.lines}>
+                <b>Late:</b> {p.late.join("; ")}
+              </p>
+            )}
+            {p.unscheduled.length > 0 && (
+              <p className={styles.lines}>
+                <b>Ready, no dates:</b> {p.unscheduled.join("; ")}
+              </p>
+            )}
+            {p.next.length > 0 && (
+              <p className={styles.lines}>
+                <b>This week:</b> {p.next.join("; ")}
+              </p>
+            )}
+            {(p.slip_days ?? 0) > 0 && (
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  disabled={locked}
+                  onClick={() =>
+                    onAct({ type: "recovery", accepted: [String(p.id)] })
+                  }
+                >
+                  Recovery options
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={locked}
+          onClick={() => onAct({ type: "project_status" })}
+        >
+          Refresh
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProjectOrdersCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "project_orders" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  return (
+    <div className={styles.card}>
+      <ul className={styles.items}>
+        {card.orders.map((o) => (
+          <li key={o.id} className={styles.item}>
+            <div className={styles.projectHead}>
+              <span className={styles.where}>
+                {o.name} · {o.customer}
+              </span>
+              <span
+                className={styles.health}
+                data-health={o.confirmed ? "on_track" : "none"}
+              >
+                {o.confirmed ? "Confirmed" : "Quotation"}
+              </span>
+            </div>
+            <p className={styles.reason}>
+              {o.amount.toLocaleString("en-US", {
+                style: "currency",
+                currency: o.currency || "USD",
+                maximumFractionDigits: 0,
+              })}{" "}
+              · {shortDay(o.date)} ·{" "}
+              {o.work_products
+                ? `${o.work_products} product${o.work_products === 1 ? "" : "s"} with work on site`
+                : "no products with work on site"}
+              {o.start && <> · starts {shortDay(o.start)}</>}
+            </p>
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={o.confirmed ? styles.primary : styles.ghost}
+                disabled={locked}
+                onClick={() =>
+                  onAct({ type: "preview_order", accepted: [o.name] })
+                }
+              >
+                {o.confirmed ? "Set up project" : "Preview"}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TaskUpdatesCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "task_updates" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  const [ticked, setTicked] = useState<Set<string>>(
+    () => new Set(card.items.map((item) => item.id)),
+  );
+  const toggle = (id: string) =>
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const projects = new Set(card.items.map((item) => item.project)).size;
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <ul className={styles.items}>
+        {card.items.map((item) => (
+          <li key={item.id} className={styles.item}>
+            <label className={styles.itemLabel}>
+              <input
+                type="checkbox"
+                checked={ticked.has(item.id)}
+                disabled={!card.open || locked}
+                onChange={() => toggle(item.id)}
+              />
+              <span className={styles.itemBody}>
+                <span className={styles.where}>
+                  {projects > 1 && <>{item.project} · </>}
+                  {item.task} →{" "}
+                  <span className={styles.badge}>{item.change}</span>
+                </span>
+                {item.note && <span>{item.note}</span>}
+                {item.photos.length > 0 && (
+                  <span className={styles.reason}>
+                    {item.photos.length} photo
+                    {item.photos.length === 1 ? "" : "s"}:{" "}
+                    {item.photos.join(", ")}
+                  </span>
+                )}
+                <span className={styles.reason}>“{item.quote}”</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {card.open ? (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked}
+            onClick={() =>
+              onAct({ type: "confirm_updates", accepted: [...ticked] })
+            }
+          >
+            {ticked.size
+              ? `Write ${ticked.size} update${ticked.size === 1 ? "" : "s"} to Odoo`
+              : "Discard"}
+          </button>
+        </div>
+      ) : (
+        card.outcome && (
+          <p className={styles.reason}>
+            {OUTCOME[card.outcome] ?? card.outcome}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+const OUTCOME: Record<string, string> = {
+  written: "Written to Odoo.",
+  discarded: "Nothing written.",
+  replaced: "Replaced by a newer card.",
+  created: "Project created.",
+  chosen: "Option recorded on the project.",
+};
+
+function ProjectPreviewCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "project_preview" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <p className={styles.where}>
+        {card.order} · {card.customer}
+      </p>
+      <p className={styles.reason}>
+        {card.task_count} tasks
+        {card.start ? <>, starts {shortDay(card.start)}</> : ", no start date"}
+        {card.end && <>, ends {shortDay(card.end)}</>}
+        {card.span_days !== null && (
+          <>
+            {" "}
+            · {card.span_days} days on site of {card.target_days} promised
+          </>
+        )}
+      </p>
+      <details className={styles.group} open>
+        <summary>Work kept ({card.kept.length})</summary>
+        <ul className={styles.steps}>
+          {card.kept.map((k) => (
+            <li key={k.name} className={styles.step}>
+              {k.name}{" "}
+              <span className={styles.reason}>
+                — {k.tasks} task{k.tasks === 1 ? "" : "s"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {card.removed.length > 0 && (
+        <details className={styles.group}>
+          <summary>Not sold, left out ({card.removed.length})</summary>
+          <p className={styles.lines}>{card.removed.join(", ")}</p>
+        </details>
+      )}
+      {card.state !== "sale" && !card.outcome && (
+        <p className={styles.reason}>
+          Still a quotation: confirm it in Odoo to set up its project.
+        </p>
+      )}
+      {card.open ? (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked || card.has_project}
+            onClick={() => onAct({ type: "confirm_project" })}
+          >
+            Create the project
+          </button>
+        </div>
+      ) : (
+        card.outcome && (
+          <p className={styles.reason}>
+            {OUTCOME[card.outcome] ?? card.outcome}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+function RecoveryCard({
+  card,
+  locked,
+  onAct,
+}: {
+  card: Extract<ConversationCard, { type: "recovery_options" }>;
+  locked: boolean;
+  onAct: (action: ConversationAction) => void;
+}) {
+  const [picked, setPicked] = useState<string | null>(card.chosen ?? null);
+  return (
+    <div className={styles.card} data-open={card.open}>
+      <ul className={styles.items}>
+        {card.options.map((o) => (
+          <li key={o.id} className={styles.item}>
+            <label className={styles.itemLabel}>
+              <input
+                type="radio"
+                name={`recovery-${card.project_id}`}
+                checked={picked === o.id}
+                disabled={!card.open || locked}
+                onChange={() => setPicked(o.id)}
+              />
+              <span className={styles.itemBody}>
+                <span className={styles.where}>
+                  {o.title}{" "}
+                  <span className={styles.badge}>~{o.saves_days} days</span>
+                </span>
+                <span>{o.how}</span>
+                <span className={styles.reason}>
+                  Cost: {o.cost} · Risk: {o.risk}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {card.open ? (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={locked || !picked}
+            onClick={() =>
+              picked && onAct({ type: "choose_option", accepted: [picked] })
+            }
+          >
+            Record this plan
+          </button>
+        </div>
+      ) : (
+        card.outcome && (
+          <p className={styles.reason}>
+            {OUTCOME[card.outcome] ?? card.outcome}
+          </p>
+        )
       )}
     </div>
   );

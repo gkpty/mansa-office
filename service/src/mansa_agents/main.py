@@ -25,6 +25,9 @@ from .google_sheets import SheetsClient
 from .notify import send_email
 from .odoo.client import OdooClient
 from .odoo.lookups import OdooLookups
+from .projects import chat as projects_chat
+from .projects import odoo_projects
+from .projects.status import status_card, status_text
 from .purchasing import materials_chat, order_chat
 from .purchasing.intake import EmptySheet, file_kind, propose_plan
 from .purchasing.purchasing_sheet import PurchasingSheet
@@ -35,9 +38,11 @@ logger = logging.getLogger("mansa_agents")
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 TASKS = {("purchasing", "po-intake")}
-CHAT_AGENTS = {"purchasing"}
+CHAT_AGENTS = {"purchasing", "projects"}
+AGENT_NAMES = {"purchasing": "Pablo", "projects": "Elizabeth"}
 MAX_FILES = 12
 REMINDER_EVERY = 3 * 60 * 60  # seconds between checks of the open orders
+STATUS_EVERY = 15 * 60  # seconds between checks for Elizabeth's morning status
 
 
 @asynccontextmanager
@@ -48,8 +53,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sessions = make_sessions(engine)
     await _release_stuck_conversations()
     reminders = asyncio.create_task(_remind_forever())
+    status = asyncio.create_task(_status_forever())
     yield
     reminders.cancel()
+    status.cancel()
     await engine.dispose()
 
 
@@ -153,9 +160,7 @@ async def get_run(run_id: str) -> RunOut:
 
 # Conversations -------------------------------------------------------------------------
 
-Job = Callable[
-    [dict[str, Any], list[dict[str, Any]], order_chat.Tools], Awaitable[list[dict[str, Any]]]
-]
+Job = Callable[[dict[str, Any], list[dict[str, Any]], Any], Awaitable[list[dict[str, Any]]]]
 
 
 def _conversation_out(c: Conversation) -> ConversationOut:
@@ -167,6 +172,41 @@ def _conversation_out(c: Conversation) -> ConversationOut:
         messages=c.messages,
         updated_at=c.updated_at,
     )
+
+
+def _odoo_client(settings: Settings) -> OdooClient:
+    return OdooClient(
+        settings.odoo_url,
+        settings.odoo_api_key.get_secret_value(),
+        settings.odoo_database or None,
+    )
+
+
+@asynccontextmanager
+async def _elizabeth_tools(settings: Settings) -> AsyncIterator[projects_chat.Tools]:
+    """Elizabeth's connections for one turn: Claude and Odoo, opened when first needed."""
+    async with AsyncExitStack() as stack:
+        odoo: OdooClient | None = None
+
+        async def open_odoo() -> OdooClient:
+            nonlocal odoo
+            if odoo is None:
+                odoo = await stack.enter_async_context(_odoo_client(settings))
+            return odoo
+
+        yield projects_chat.Tools(
+            claude=settings.claude_client(),
+            model=settings.claude_model,
+            odoo=open_odoo,
+            odoo_url=settings.odoo_url.rstrip("/"),
+        )
+
+
+@asynccontextmanager
+async def _agent_tools(agent: str, settings: Settings) -> AsyncIterator[Any]:
+    tools = _elizabeth_tools if agent == "projects" else _tools
+    async with tools(settings) as found:
+        yield found
 
 
 @asynccontextmanager
@@ -211,15 +251,16 @@ async def _tools(settings: Settings) -> AsyncIterator[order_chat.Tools]:
 
 
 async def _run_turn(conversation_id: str, job: Job) -> None:
-    """Run one of Pablo's turns in the background and save what he says."""
+    """Run one of an agent's turns in the background and save what it says."""
     settings = get_settings()
     sessions = app.state.sessions
     async with sessions() as session:
         conversation = await session.get(Conversation, conversation_id)
+        agent = conversation.agent
         state = copy.deepcopy(conversation.state)
         messages = copy.deepcopy(conversation.messages)
     try:
-        async with _tools(settings) as tools:
+        async with _agent_tools(agent, settings) as tools:
             replies = await job(state, messages, tools)
     except Exception as error:  # the conversation records the failure instead of losing it
         logger.exception("conversation %s turn failed", conversation_id)
@@ -245,7 +286,8 @@ async def _begin_turn(
         if conversation is None:
             raise HTTPException(404, "No such conversation.")
         if conversation.busy:
-            raise HTTPException(409, "Pablo is still working on the last message.")
+            name = AGENT_NAMES.get(conversation.agent, "The agent")
+            raise HTTPException(409, f"{name} is still working on the last message.")
         conversation.busy = True
         if user_message:
             conversation.messages = [*conversation.messages, user_message]
@@ -277,7 +319,11 @@ async def start_conversation(agent: Annotated[str, Form()]) -> ConversationOut:
         conversation = Conversation(
             agent=agent,
             state={"stage": order_chat.Stage.START},
-            messages=order_chat.first_messages(),
+            messages=(
+                projects_chat.first_messages()
+                if agent == "projects"
+                else order_chat.first_messages()
+            ),
         )
         session.add(conversation)
         await session.commit()
@@ -327,6 +373,13 @@ async def send_message(
         order_chat.message(text, sender="you", files=[name for name, _ in uploads]),
     )
 
+    async def elizabeth(
+        state: dict[str, Any], messages: list[dict[str, Any]], tools: projects_chat.Tools
+    ) -> list[dict[str, Any]]:
+        if uploads:
+            return await projects_chat.on_files(state, uploads, tools, messages, text)
+        return await projects_chat.on_text(state, text, tools, messages)
+
     async def job(
         state: dict[str, Any], messages: list[dict[str, Any]], tools: order_chat.Tools
     ) -> list[dict[str, Any]]:
@@ -341,7 +394,9 @@ async def send_message(
             )
         return replies
 
-    background.add_task(_run_turn, conversation.id, job)
+    background.add_task(
+        _run_turn, conversation.id, elizabeth if conversation.agent == "projects" else job
+    )
     return _conversation_out(conversation)
 
 
@@ -366,6 +421,13 @@ async def act(
         "confirm_landed": "Write the landed costs to Odoo",
         "confirm_arrival": "Set the expected arrival",
         "confirm_photos": f"File {len(action.accepted)} photo(s)",
+        "project_status": "Status",
+        "confirm_updates": f"Write {len(action.accepted)} update(s) to Odoo",
+        "confirm_project": "Create the project",
+        "recovery": "Recovery options",
+        "choose_option": "Choose this option",
+        "list_orders": "Orders",
+        "preview_order": f"Set up project {' '.join(action.accepted)}".strip(),
     }
     if action.type not in labels:
         raise HTTPException(400, f"Unknown action {action.type!r}.")
@@ -381,8 +443,10 @@ async def act(
     )
 
     async def job(
-        state: dict[str, Any], messages: list[dict[str, Any]], tools: order_chat.Tools
+        state: dict[str, Any], messages: list[dict[str, Any]], tools: Any
     ) -> list[dict[str, Any]]:
+        if conversation.agent == "projects":
+            return await projects_chat.on_action(state, messages, action.model_dump(), tools)
         return await order_chat.on_action(state, messages, action.model_dump(), tools)
 
     background.add_task(_run_turn, conversation.id, job)
@@ -458,3 +522,74 @@ async def _refresh_order(settings: Settings, state: dict[str, Any]) -> None:
                 state.setdefault("shipment", {})["arrived"] = True
     except Exception:
         logger.warning("could not read %s from Odoo for reminders", state["po"].get("name"))
+
+
+# Elizabeth's morning status -------------------------------------------------------------
+
+
+async def _status_forever() -> None:
+    while True:
+        try:
+            await send_project_status(dt.datetime.now(dt.UTC))
+        except Exception:  # a failed check must not stop the next one
+            logger.exception("project status check failed")
+        await asyncio.sleep(STATUS_EVERY)
+
+
+async def send_project_status(now: dt.datetime) -> bool:
+    """Once a day, from the set hour in Panamá: post the project status in
+    Elizabeth's latest conversation and email it. True when posted."""
+    settings = get_settings()
+    local = now.astimezone(projects_chat.PANAMA)
+    if local.hour < settings.projects_status_hour or not settings.odoo_url:
+        return False
+    day = local.date().isoformat()
+    async with app.state.sessions() as session:
+        result = await session.execute(
+            select(Conversation)
+            .where(Conversation.agent == "projects")
+            .order_by(Conversation.updated_at.desc())
+            .limit(1)
+        )
+        conversation = result.scalars().first()
+        if conversation is None:
+            conversation = Conversation(
+                agent="projects", state={"stage": "start"}, messages=projects_chat.first_messages()
+            )
+            session.add(conversation)
+            await session.commit()
+            await session.refresh(conversation)
+    if conversation.busy or conversation.state.get("status_sent") == day:
+        return False
+    async with _elizabeth_tools(settings) as tools:
+        odoo = await tools.odoo()
+        try:
+            await odoo_projects.require_module(odoo)
+        except odoo_projects.ModuleMissingError:
+            logger.warning("morning status skipped: %s isn't installed", odoo_projects.MODULE)
+            return False
+        snaps = await odoo_projects.snapshots(odoo)
+    posted = []
+    if snaps:
+        head = status_text(snaps).split("\n", 1)[0]
+        posted.append(
+            order_chat.message(
+                f"Good morning. {head}", card=status_card(snaps, settings.odoo_url.rstrip("/"))
+            )
+        )
+    async with app.state.sessions() as session:
+        fresh = await session.get(Conversation, conversation.id)
+        if fresh is None or fresh.busy:
+            return False
+        fresh.state = {**fresh.state, "status_sent": day}
+        fresh.messages = [*fresh.messages, *posted]
+        await session.commit()
+    if snaps:
+        link = f"{settings.office_url.rstrip('/')}/?agent=projects&conversation={conversation.id}"
+        await send_email(
+            settings,
+            f"Elizabeth: projects on {day}",
+            f"{status_text(snaps)}\n\nOpen the chat: {link}",
+            to=settings.projects_email_to or None,
+        )
+    return bool(posted)

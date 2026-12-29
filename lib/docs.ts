@@ -45,9 +45,9 @@ export const docPages: DocPage[] = [
     group: "Odoo modules",
   },
   {
-    file: "modules/odoo/mansa_odoo.md",
-    slug: ["modules", "odoo", "mansa"],
-    title: "Mansa module",
+    file: "modules/odoo/mansa_projects.md",
+    slug: ["modules", "odoo", "mansa-projects"],
+    title: "Mansa Projects module",
     group: "Odoo modules",
   },
   ...agents.flatMap((agent) =>

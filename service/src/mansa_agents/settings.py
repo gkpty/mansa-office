@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     reminder_from: str = ""
     reminder_to: str = ""
+    # Elizabeth's morning status: the hour in Panamá it is sent from, and who gets it
+    # by email (comma separated; REMINDER_TO when empty).
+    projects_status_hour: int = 7
+    projects_email_to: str = ""
     # Where links in reminder emails point: the office app.
     office_url: str = "http://localhost:3000"
 

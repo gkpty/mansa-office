@@ -96,7 +96,113 @@ export interface PlanStep {
   note: string;
 }
 
+/* Elizabeth: remodel projects. */
+
+export type ProjectHealth = "on_track" | "at_risk" | "late";
+
+/** One remodel project in Elizabeth's status card. */
+export interface ProjectStatus {
+  id: number;
+  name: string;
+  customer: string | null;
+  health: ProjectHealth | null;
+  progress: { done: number; total: number };
+  /** ISO dates. */
+  promised_end: string | null;
+  forecast_end: string | null;
+  /** Days past the promised end; 0 or less when on time. */
+  slip_days: number | null;
+  late: string[];
+  unscheduled: string[];
+  next: string[];
+  url: string;
+}
+
+/** A task update Elizabeth read from the project manager's message. */
+export interface TaskUpdateItem {
+  id: string;
+  project_id: number;
+  project: string;
+  task_id: number;
+  task: string;
+  state: "done" | "in_progress" | null;
+  new_date: string | null;
+  note: string;
+  photos: string[];
+  /** "done", "started", "finishes 2027-01-14", or "note". */
+  change: string;
+  /** The words of the message it comes from. */
+  quote: string;
+}
+
+/** What creating the project for an order would give. */
+export interface ProjectPreview {
+  order: string;
+  order_id: number;
+  customer: string;
+  state: string;
+  has_project: boolean;
+  start: string | null;
+  target_days: number;
+  kept: { name: string; tasks: number }[];
+  removed: string[];
+  unkeyed_products: string[];
+  task_count: number;
+  span_days: number | null;
+  end: string | null;
+  over_days: number | null;
+}
+
+/** A recent sales order with no project yet. */
+export interface PotentialProject {
+  id: number;
+  name: string;
+  customer: string;
+  state: "draft" | "sent" | "sale";
+  confirmed: boolean;
+  amount: number;
+  currency: string;
+  /** ISO dates. */
+  date: string;
+  start: string | null;
+  /** Products on the order that need work on site (have a task key). */
+  work_products: number;
+}
+
+export interface RecoveryOption {
+  id: string;
+  title: string;
+  how: string;
+  saves_days: number;
+  cost: string;
+  risk: string;
+}
+
 export type ConversationCard =
+  | { type: "project_status"; projects: ProjectStatus[] }
+  | { type: "project_orders"; orders: PotentialProject[] }
+  | {
+      type: "task_updates";
+      open: boolean;
+      items: TaskUpdateItem[];
+      outcome?: string;
+    }
+  | ({
+      type: "project_preview";
+      open: boolean;
+      outcome?: string;
+    } & ProjectPreview)
+  | {
+      type: "recovery_options";
+      open: boolean;
+      project_id: number;
+      project: string;
+      slip_days: number;
+      cause: string;
+      options: RecoveryOption[];
+      outcome?: string;
+      chosen?: string;
+    }
   | { type: "fixes"; open: boolean; items: SheetFix[]; accepted?: string[] }
   | {
       type: "odoo_plan";
@@ -261,7 +367,14 @@ export interface ConversationAction {
     | "confirm_landed"
     | "confirm_arrival"
     | "landed_estimate"
-    | "confirm_photos";
+    | "confirm_photos"
+    | "project_status"
+    | "confirm_updates"
+    | "confirm_project"
+    | "recovery"
+    | "choose_option"
+    | "list_orders"
+    | "preview_order";
   accepted?: string[];
   values?: Partial<Record<keyof LandedInputs, number | null>>;
   answers?: QuestionAnswer[];

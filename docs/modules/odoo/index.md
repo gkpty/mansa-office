@@ -5,8 +5,8 @@ Mansa's own Odoo modules live in the **torus-odoo** repository (`gkpty/torus-odo
 | Module | What it does | Page |
 | --- | --- | --- |
 | `l10n_pa_digifact` | Panamanian electronic invoices (factura fiscal) through Digifact | [Factura electrónica (Digifact)](l10n_pa_digifact.md) |
-| `mansa_odoo` | Remodel projects, vendor calendar, CRM rules and showroom transfers, replacing the manual setup in odoo-config | [Mansa module](mansa_odoo.md) |
-| `mansa_odoo_whatsapp` | Opportunities from WhatsApp messages. Installs itself with `mansa_odoo` when the WhatsApp app is present | [Mansa module](mansa_odoo.md#whatsapp) |
+| `mansa_projects` | Remodel projects, vendor calendar, CRM rules and showroom transfers, replacing the manual setup in odoo-config | [Mansa Projects module](mansa_projects.md) |
+| `mansa_projects_whatsapp` | Opportunities from WhatsApp messages. Installs itself with `mansa_projects` when the WhatsApp app is present | [Mansa Projects module](mansa_projects.md#whatsapp) |
 
 ## Branches
 
@@ -41,8 +41,8 @@ docker run -d --name odoo-pg -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e 
 docker run --rm --link odoo-pg:db -v ~/Desktop/torus-odoo:/mnt/extra-addons odoo:19 \
   odoo --db_host=db --db_user=odoo --db_password=odoo \
        --addons-path=/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons \
-       -d test_modules -i l10n_pa_digifact,mansa_odoo \
-       --test-tags /l10n_pa_digifact,/mansa_odoo --stop-after-init --log-level=test
+       -d test_modules -i l10n_pa_digifact,mansa_projects \
+       --test-tags /l10n_pa_digifact,/mansa_projects --stop-after-init --log-level=test
 ```
 
 The last line of the log reads `0 failed, 0 error(s) of N tests` when everything passes. The test run uses Odoo Community, so code that needs an Enterprise app (Field Service, Sign, WhatsApp, the Gantt start dates) is checked on staging instead.
